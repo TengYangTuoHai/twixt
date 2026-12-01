@@ -1,0 +1,13 @@
+{
+  "implementation": "rust-post",
+  "label": "",
+  "input": {"original": "/tmp/vebench/out/py.f32", "enhanced": "/tmp/vebench/out/upscale_720p.f32", "src_width": 1280, "src_height": 720, "enhanced_width": 2560, "enhanced_height": 1440, "frames": 24, "factor": 0.5},
+  "output": {"width": 1920, "height": 1080, "values": 6220800},
+  "baseline_rss_mb": 1268.3,
+  "runs": [
+    {"run": 1, "seconds": 0.211285, "frames": 24, "values": 149299200, "rss_after_mb": 1841.1, "rss_peak_mb": 1993.3},
+    {"run": 2, "seconds": 0.228487, "frames": 24, "values": 149299200, "rss_after_mb": 1841.5, "rss_peak_mb": 1994.1},
+    {"run": 3, "seconds": 0.217932, "frames": 24, "values": 149299200, "rss_after_mb": 1841.5, "rss_peak_mb": 2005.6}
+  ],
+  "min_seconds": 0.211285, "median_seconds": 0.217932, "max_seconds": 0.228487
+}

@@ -1,0 +1,73 @@
+Full chain, 1280x720 -> 1920x1080, libx264 crf=16, RIFE x6
+
+## 1 s (24 source frames -> 120 output frames), default chunk=8
+
+python-torch: total 24.743 s, host peak 8207.5 MB
+rust chain:   total 17.984 s, host peak 2937.9 MB   (median of 3 recent runs)
+              decode 0.364 / upscale 5.504 / post 0.397 /
+              interp 5.949 / resample 0.000 / encode 5.275
+              warmup 0.82 s (outside timing)
+
+speedup: 1.38x
+host peak RSS: 2.79x lower
+
+decoded video PSNR vs Python:
+PSNR y=49.478248 u=54.599258 v=55.628157 average=50.679452
+
+Rust shared-host run range for the same 1 s case: 14.2-19.3 s; memory is stable
+at about 2.98 GB. Python total excludes its 2.39 s model load.
+
+## 5 s (120 source frames -> 600 output frames)
+
+rust full-materialized: total 73.759 s, host peak 20814.8 MB
+rust chunk=24:          total 77.102 s, host peak 7282.4 MB
+rust chunk=8:           total 67.809 s, host peak 3990.8 MB
+
+chunk=8 is both faster and smaller on this clip:
+  decode 0.947 / upscale 26.918 / post 1.363 /
+  interp 27.434 / resample 0.000 / encode 9.749
+
+## 10 s (241 source frames -> 1205 output frames)
+
+rust chunk=8: total 138.950 s, host peak 5234.1 MB
+              decode 1.867 / upscale 56.088 / post 2.949 /
+              interp 56.413 / resample 0.000 / encode 18.725
+
+## Streaming decode (default for >32 input frames)
+
+rust stream chunk=8, 1 s:  total 18.857 s, host peak 3145.4 MB  (short clips stay on retain-chunk)
+rust stream chunk=8, 5 s:  total 73.121 s, host peak 3203.9 MB  (models reused across chunks)
+rust stream chunk=8, 10 s: total 137.437 s, host peak 3216.0 MB  (models reused across chunks)
+
+Streaming does not retain the whole decoded source. 5 s -> 10 s increases peak
+host RSS by only about 12 MB. Short clips (<=32 frames) still use retain-chunk
+because it is faster; `--no-stream-decode` forces it off.
+
+An asynchronous decode-thread + channel variant was tried, but it stalled under
+the current ffmpeg/torch combination and was reverted. The recorded numbers use
+the stable synchronous streaming path.
+
+Final acceptance run (current binary, default chunk=8, warmup, audio):
+  120 video frames + AAC audio, peak RSS 2937.9 MB (median), decoded-video PSNR 50.65 dB.
+
+Time scales roughly linearly with duration; host memory grows mainly because the
+decoder still retains the original 720p frames. The interp/encode intermediates
+are bounded by the chunk size.
+
+## Notes
+
+- Output MP4s are not bit-identical: x264 is multithreaded, and post/interp use
+  fp16/Lanczos approximations. Chunked vs non-chunked 5 s video is about 49.3 dB.
+- Chunk boundaries are handled with a one-frame overlap; 1 s output has exactly
+  120 frames and PSNR matches the non-chunked result.
+- `--chunk-frames 0` disables chunking; default is 8 source frames.
+
+## 4K stress test
+
+1 s / 24 source frames -> 3840x2160 / 120 fps, chunk=8, warmup, audio:
+
+total 60.009 s, host peak 6838.8 MB, output 120 frames
+decode 0.348 / upscale 5.434 / post 1.138 /
+interp 25.676 / resample 0.000 / encode 25.877
+
+Memory stays bounded by the chunk; interp and encode dominate at 4K.

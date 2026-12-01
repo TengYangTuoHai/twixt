@@ -1,0 +1,13 @@
+{
+  "implementation": "rust-resize",
+  "label": "",
+  "input": {"path": "/tmp/vebench/out/upscale_720p.f32", "width": 2560, "height": 1440, "frames": 24},
+  "output": {"width": 1920, "height": 1080, "values": 6220800},
+  "baseline_rss_mb": 1015.2,
+  "runs": [
+    {"run": 1, "seconds": 0.161684, "frames": 24, "values": 149299200, "rss_after_mb": 1588.0, "rss_peak_mb": 1738.1},
+    {"run": 2, "seconds": 0.147004, "frames": 24, "values": 149299200, "rss_after_mb": 1783.1, "rss_peak_mb": 1783.1},
+    {"run": 3, "seconds": 0.136828, "frames": 24, "values": 149299200, "rss_after_mb": 1783.1, "rss_peak_mb": 1783.1}
+  ],
+  "min_seconds": 0.136828, "median_seconds": 0.147004, "max_seconds": 0.161684
+}

@@ -1,0 +1,221 @@
+{
+  "label": "",
+  "video": "/instance/input/bench_1s_lemon.mp4",
+  "out": "/tmp/vebench/out/bench_1s_lemon_1920x1080_120fps.mp4",
+  "input": {
+    "width": 1280,
+    "height": 720,
+    "fps": 23.99980800153599,
+    "duration": 1.024,
+    "has_audio": true
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "target_fps": 120.0,
+    "blend": 0.5,
+    "per_batch": 8,
+    "precision": "float16",
+    "crf": 16,
+    "stages": [
+      "decode"
+    ],
+    "interp_out": "cpu-fp32"
+  },
+  "gpu": "NVIDIA RTX 6000D",
+  "torch": "2.13.0+cu130",
+  "model_load_seconds": 0.0,
+  "baseline_rss_mb": 619.7,
+  "runs": [
+    {
+      "run": 1,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.294,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 897.5,
+          "rss_peak_mb": 1102.5,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.294,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1102.5
+    },
+    {
+      "run": 2,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.254,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.0,
+          "rss_peak_mb": 1153.2,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.254,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1153.2
+    },
+    {
+      "run": 3,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.247,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.1,
+          "rss_peak_mb": 1146.8,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.247,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1146.8
+    },
+    {
+      "run": 4,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.24,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.1,
+          "rss_peak_mb": 1145.5,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.24,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1145.5
+    },
+    {
+      "run": 5,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.269,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.1,
+          "rss_peak_mb": 1143.2,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.269,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1143.2
+    },
+    {
+      "run": 6,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.539,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.2,
+          "rss_peak_mb": 1137.9,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.539,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1137.9
+    },
+    {
+      "run": 7,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.245,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.2,
+          "rss_peak_mb": 1140.8,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.245,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1140.8
+    },
+    {
+      "run": 8,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.232,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.3,
+          "rss_peak_mb": 1140.4,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.232,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1140.4
+    },
+    {
+      "run": 9,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.281,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.3,
+          "rss_peak_mb": 1139.9,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.281,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1139.9
+    },
+    {
+      "run": 10,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.296,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 945.3,
+          "rss_peak_mb": 1141.5,
+          "note": "24 frames 1280x720"
+        }
+      ],
+      "total_seconds": 0.296,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1141.5
+    }
+  ]
+}

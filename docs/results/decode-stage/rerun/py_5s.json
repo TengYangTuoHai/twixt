@@ -1,0 +1,187 @@
+{
+  "label": "",
+  "video": "/instance/input/s1_12fps.mp4",
+  "out": "/tmp/vebench/out/s1_12fps_1080x1080_120fps.mp4",
+  "input": {
+    "width": 960,
+    "height": 960,
+    "fps": 12.097560975609756,
+    "duration": 5.125,
+    "has_audio": false
+  },
+  "output": {
+    "width": 1080,
+    "height": 1080,
+    "target_fps": 120.0,
+    "blend": 0.5,
+    "per_batch": 8,
+    "precision": "float16",
+    "crf": 16,
+    "stages": [
+      "decode"
+    ],
+    "interp_out": "cpu-fp32"
+  },
+  "gpu": "NVIDIA RTX 6000D",
+  "torch": "2.13.0+cu130",
+  "model_load_seconds": 0.0,
+  "baseline_rss_mb": 617.8,
+  "runs": [
+    {
+      "run": 1,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.602,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.7,
+          "rss_peak_mb": 1891.6,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.602,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1891.6
+    },
+    {
+      "run": 2,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.637,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.8,
+          "rss_peak_mb": 1898.0,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.637,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1898.0
+    },
+    {
+      "run": 3,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.668,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.4,
+          "rss_peak_mb": 1902.0,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.668,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1902.0
+    },
+    {
+      "run": 4,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.595,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.7,
+          "rss_peak_mb": 1901.8,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.595,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1901.8
+    },
+    {
+      "run": 5,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.563,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.7,
+          "rss_peak_mb": 1901.8,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.563,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1901.8
+    },
+    {
+      "run": 6,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.586,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.5,
+          "rss_peak_mb": 1902.7,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.586,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1902.7
+    },
+    {
+      "run": 7,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.619,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.7,
+          "rss_peak_mb": 1905.4,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.619,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1905.4
+    },
+    {
+      "run": 8,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.591,
+          "gpu_peak_alloc_mb": 0.0,
+          "gpu_peak_reserved_mb": 0.0,
+          "gpu_alloc_after_mb": 0.0,
+          "rss_after_mb": 1296.5,
+          "rss_peak_mb": 1899.9,
+          "note": "62 frames 960x960"
+        }
+      ],
+      "total_seconds": 0.591,
+      "gpu_peak_alloc_mb": 0.0,
+      "gpu_peak_reserved_mb": 0.0,
+      "cpu_peak_rss_mb": 1899.9
+    }
+  ],
+  "total_seconds": 4.861,
+  "min_seconds": 0.563,
+  "median_seconds": 0.5985,
+  "max_seconds": 0.668
+}

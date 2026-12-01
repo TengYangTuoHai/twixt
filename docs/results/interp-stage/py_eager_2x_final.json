@@ -1,0 +1,105 @@
+{
+  "implementation": "python-torch-rife",
+  "label": "eager-2x-final",
+  "input": {
+    "path": "/tmp/vebench/out/py_post.f32",
+    "width": 1920,
+    "height": 1080,
+    "frames": 24
+  },
+  "model": {
+    "path": "/opt/comfyui/models/frame_interpolation/rife_v4.26.safetensors",
+    "kind": "RIFE",
+    "multiplier": 2,
+    "precision": "float16",
+    "batch": 1
+  },
+  "output": {
+    "frames": 47,
+    "width": 1920,
+    "height": 1080
+  },
+  "model_load_seconds": 1.812276,
+  "baseline_rss_mb": 1918.1,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 0.8605,
+      "frames": 47,
+      "values": 292377600,
+      "rss_after_mb": 3346.6,
+      "rss_peak_mb": 3346.6,
+      "gpu_peak_alloc_mb": 570.6,
+      "gpu_peak_reserved_mb": 918.0,
+      "gpu_nvml_baseline_mb": 3215.1,
+      "gpu_nvml_peak_mb": 3215.1,
+      "gpu_nvml_delta_mb": 0.0
+    },
+    {
+      "run": 2,
+      "seconds": 0.888268,
+      "frames": 47,
+      "values": 292377600,
+      "rss_after_mb": 3346.7,
+      "rss_peak_mb": 3346.7,
+      "gpu_peak_alloc_mb": 570.6,
+      "gpu_peak_reserved_mb": 918.0,
+      "gpu_nvml_baseline_mb": 3215.1,
+      "gpu_nvml_peak_mb": 3215.1,
+      "gpu_nvml_delta_mb": 0.0
+    },
+    {
+      "run": 3,
+      "seconds": 0.866516,
+      "frames": 47,
+      "values": 292377600,
+      "rss_after_mb": 3346.7,
+      "rss_peak_mb": 3346.7,
+      "gpu_peak_alloc_mb": 570.6,
+      "gpu_peak_reserved_mb": 918.0,
+      "gpu_nvml_baseline_mb": 3215.1,
+      "gpu_nvml_peak_mb": 3215.1,
+      "gpu_nvml_delta_mb": 0.0
+    },
+    {
+      "run": 4,
+      "seconds": 0.882282,
+      "frames": 47,
+      "values": 292377600,
+      "rss_after_mb": 3346.7,
+      "rss_peak_mb": 3346.7,
+      "gpu_peak_alloc_mb": 570.6,
+      "gpu_peak_reserved_mb": 918.0,
+      "gpu_nvml_baseline_mb": 3215.1,
+      "gpu_nvml_peak_mb": 3215.1,
+      "gpu_nvml_delta_mb": 0.0
+    },
+    {
+      "run": 5,
+      "seconds": 0.88332,
+      "frames": 47,
+      "values": 292377600,
+      "rss_after_mb": 3346.7,
+      "rss_peak_mb": 3346.7,
+      "gpu_peak_alloc_mb": 570.6,
+      "gpu_peak_reserved_mb": 918.0,
+      "gpu_nvml_baseline_mb": 3215.1,
+      "gpu_nvml_peak_mb": 3215.1,
+      "gpu_nvml_delta_mb": 0.0
+    },
+    {
+      "run": 6,
+      "seconds": 0.862752,
+      "frames": 47,
+      "values": 292377600,
+      "rss_after_mb": 3346.7,
+      "rss_peak_mb": 3346.7,
+      "gpu_peak_alloc_mb": 570.6,
+      "gpu_peak_reserved_mb": 918.0,
+      "gpu_nvml_baseline_mb": 3215.1,
+      "gpu_nvml_peak_mb": 3215.1,
+      "gpu_nvml_delta_mb": 0.0
+    }
+  ],
+  "median_seconds": 0.874399
+}

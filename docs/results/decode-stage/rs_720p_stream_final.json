@@ -1,0 +1,20 @@
+{
+  "implementation": "rust",
+  "label": "",
+  "mode": "stream",
+  "input": {"path": "/instance/input/bench_1s_lemon.mp4", "codec": "h264", "width": 1280, "height": 720, "fps": 23.999808002, "nb_frames": 24, "duration": 1.000008, "pix_fmt": "yuv420p"},
+  "baseline_rss_mb": 2.4,
+  "runs": [
+    {"run": 1, "seconds": 0.218004, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 2.6, "rss_peak_mb": 20.0, "ffmpeg_peak_rss_mb": 132.9, "total_peak_rss_mb": 152.9, "spawn_seconds": 0.000370, "read_seconds": 0.215330, "convert_seconds": 0.019082, "wait_seconds": 0.000026, "fnv1a": null},
+    {"run": 2, "seconds": 0.210118, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 132.7, "total_peak_rss_mb": 156.4, "spawn_seconds": 0.000324, "read_seconds": 0.208032, "convert_seconds": 0.019211, "wait_seconds": 0.000109, "fnv1a": null},
+    {"run": 3, "seconds": 0.203820, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 135.5, "total_peak_rss_mb": 159.2, "spawn_seconds": 0.000394, "read_seconds": 0.198327, "convert_seconds": 0.018401, "wait_seconds": 0.000107, "fnv1a": null},
+    {"run": 4, "seconds": 0.217181, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 133.3, "total_peak_rss_mb": 157.1, "spawn_seconds": 0.000484, "read_seconds": 0.213192, "convert_seconds": 0.018362, "wait_seconds": 0.000121, "fnv1a": null},
+    {"run": 5, "seconds": 0.211678, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 135.2, "total_peak_rss_mb": 159.0, "spawn_seconds": 0.000608, "read_seconds": 0.206965, "convert_seconds": 0.017574, "wait_seconds": 0.000100, "fnv1a": null},
+    {"run": 6, "seconds": 0.203225, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 135.5, "total_peak_rss_mb": 159.2, "spawn_seconds": 0.000631, "read_seconds": 0.198817, "convert_seconds": 0.018167, "wait_seconds": 0.000080, "fnv1a": null},
+    {"run": 7, "seconds": 0.219510, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 135.5, "total_peak_rss_mb": 159.2, "spawn_seconds": 0.000407, "read_seconds": 0.214757, "convert_seconds": 0.016780, "wait_seconds": 0.000086, "fnv1a": null},
+    {"run": 8, "seconds": 0.222057, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 135.9, "total_peak_rss_mb": 159.7, "spawn_seconds": 0.000440, "read_seconds": 0.217252, "convert_seconds": 0.018665, "wait_seconds": 0.000106, "fnv1a": null},
+    {"run": 9, "seconds": 0.209089, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 133.2, "total_peak_rss_mb": 156.9, "spawn_seconds": 0.000337, "read_seconds": 0.205214, "convert_seconds": 0.017896, "wait_seconds": 0.000095, "fnv1a": null},
+    {"run": 10, "seconds": 0.223207, "frames": 24, "values": 66355200, "bytes": 265420800, "rss_after_mb": 23.7, "rss_peak_mb": 23.7, "ffmpeg_peak_rss_mb": 133.0, "total_peak_rss_mb": 156.7, "spawn_seconds": 0.000355, "read_seconds": 0.219139, "convert_seconds": 0.018733, "wait_seconds": 0.000167, "fnv1a": null}
+  ],
+  "total_seconds": 2.137888, "min_seconds": 0.203225, "median_seconds": 0.214429, "max_seconds": 0.223207
+}

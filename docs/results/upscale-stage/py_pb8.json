@@ -1,0 +1,54 @@
+{
+  "implementation": "python-torch",
+  "label": "",
+  "input": {
+    "path": "/tmp/vebench/out/py.f32",
+    "width": 1280,
+    "height": 720,
+    "frames": 24
+  },
+  "model": {
+    "path": "/opt/comfyui/models/upscale_models/RealESRGAN_x2plus.pth",
+    "arch": "ESRGAN",
+    "scale": 2,
+    "precision": "float16",
+    "per_batch": 8
+  },
+  "output": {
+    "width": 2560,
+    "height": 1440
+  },
+  "model_load_seconds": 3.029295,
+  "baseline_rss_mb": 1396.5,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 5.19152,
+      "frames": 24,
+      "values": 265420800,
+      "rss_after_mb": 2634.0,
+      "rss_peak_mb": 4737.1,
+      "baseline_delta_mb": 3340.6,
+      "gpu_peak_alloc_mb": 14685.2,
+      "gpu_peak_reserved_mb": 20654.0,
+      "gpu_nvml_baseline_mb": 2229.1,
+      "gpu_nvml_peak_mb": 22949.1,
+      "gpu_nvml_delta_mb": 20720.0
+    },
+    {
+      "run": 2,
+      "seconds": 4.737274,
+      "frames": 24,
+      "values": 265420800,
+      "rss_after_mb": 2634.1,
+      "rss_peak_mb": 4744.2,
+      "baseline_delta_mb": 3347.7,
+      "gpu_peak_alloc_mb": 14685.2,
+      "gpu_peak_reserved_mb": 20654.0,
+      "gpu_nvml_baseline_mb": 22949.1,
+      "gpu_nvml_peak_mb": 22949.1,
+      "gpu_nvml_delta_mb": 0.0
+    }
+  ],
+  "median_seconds": 4.964397
+}

@@ -1,0 +1,12 @@
+{
+  "implementation": "rust-encode",
+  "label": "",
+  "input": {"path": "/tmp/vebench/out/py_interp.f32", "width": 1920, "height": 1080, "frames": 139, "fps": 120.000000},
+  "output": {"path": "/tmp/vebench/out/rs_encode.mp4", "crf": 16, "bytes": 1218866},
+  "baseline_rss_mb": 3666.9,
+  "median_seconds": 3.976805,
+  "runs": [
+    {"run": 1, "seconds": 4.282776, "frames": 139, "output_bytes": 1218866, "rss_after_mb": 3667.4, "rss_peak_mb": 3678.0},
+    {"run": 2, "seconds": 3.670835, "frames": 139, "output_bytes": 1218866, "rss_after_mb": 3679.3, "rss_peak_mb": 3679.3}
+  ]
+}

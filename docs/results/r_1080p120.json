@@ -1,0 +1,180 @@
+{
+  "label": "1080p/120 full clip",
+  "video": "/instance/input/bench_1s_lemon.mp4",
+  "out": "/tmp/vebench/out/bench_1s_lemon_1920x1080_120fps.mp4",
+  "input": {
+    "width": 1280,
+    "height": 720,
+    "fps": 23.99980800153599,
+    "duration": 1.024,
+    "has_audio": true
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "target_fps": 120.0,
+    "blend": 0.5,
+    "per_batch": 8,
+    "precision": "float16",
+    "crf": 16,
+    "stages": [
+      "decode",
+      "upscale",
+      "lanczos",
+      "blend",
+      "interp",
+      "encode"
+    ],
+    "interp_out": "cpu-fp32"
+  },
+  "gpu": "NVIDIA RTX 6000D",
+  "torch": "2.13.0+cu130",
+  "model_load_seconds": 2.39,
+  "baseline_rss_mb": 925.0,
+  "runs": [
+    {
+      "run": 1,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.274,
+          "gpu_peak_alloc_mb": 42.8,
+          "gpu_peak_reserved_mb": 44.0,
+          "gpu_alloc_after_mb": 42.8,
+          "rss_after_mb": 1182.5,
+          "rss_peak_mb": 1349.8,
+          "note": "24 frames 1280x720"
+        },
+        {
+          "name": "upscale",
+          "seconds": 4.813,
+          "gpu_peak_alloc_mb": 14696.0,
+          "gpu_peak_reserved_mb": 20664.0,
+          "gpu_alloc_after_mb": 42.8,
+          "rss_after_mb": 2402.2,
+          "rss_peak_mb": 4497.7,
+          "note": "x2 ESRGAN per_batch=8 float16 -> 2560x1440"
+        },
+        {
+          "name": "lanczos",
+          "seconds": 3.744,
+          "gpu_peak_alloc_mb": 42.8,
+          "gpu_peak_reserved_mb": 20664.0,
+          "gpu_alloc_after_mb": 42.8,
+          "rss_after_mb": 2002.8,
+          "rss_peak_mb": 3558.0,
+          "note": "PIL lanczos 1920x1080"
+        },
+        {
+          "name": "blend",
+          "seconds": 2.176,
+          "gpu_peak_alloc_mb": 42.8,
+          "gpu_peak_reserved_mb": 20664.0,
+          "gpu_alloc_after_mb": 42.8,
+          "rss_after_mb": 2529.7,
+          "rss_peak_mb": 4183.5,
+          "note": "blend 0.5"
+        },
+        {
+          "name": "interp",
+          "seconds": 4.13,
+          "gpu_peak_alloc_mb": 2545.4,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 5428.5,
+          "rss_peak_mb": 5937.1,
+          "note": "x6 RIFE -> 139 frames cpu-fp32"
+        },
+        {
+          "name": "encode",
+          "seconds": 3.403,
+          "gpu_peak_alloc_mb": 58.8,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 4978.4,
+          "rss_peak_mb": 8210.8,
+          "note": "120 frames @ 120.0 fps crf=16 x264 -> 1.1 MB"
+        }
+      ],
+      "total_seconds": 18.54,
+      "gpu_peak_alloc_mb": 14696.0,
+      "gpu_peak_reserved_mb": 20668.0,
+      "cpu_peak_rss_mb": 8210.8,
+      "output_frames": 120,
+      "output_fps": 120.0,
+      "output_mb": 1.1
+    },
+    {
+      "run": 2,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.253,
+          "gpu_peak_alloc_mb": 58.8,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 1595.5,
+          "rss_peak_mb": 1786.3,
+          "note": "24 frames 1280x720"
+        },
+        {
+          "name": "upscale",
+          "seconds": 4.795,
+          "gpu_peak_alloc_mb": 14712.0,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 2608.0,
+          "rss_peak_mb": 4683.1,
+          "note": "x2 ESRGAN per_batch=8 float16 -> 2560x1440"
+        },
+        {
+          "name": "lanczos",
+          "seconds": 3.984,
+          "gpu_peak_alloc_mb": 58.8,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 2130.8,
+          "rss_peak_mb": 3705.1,
+          "note": "PIL lanczos 1920x1080"
+        },
+        {
+          "name": "blend",
+          "seconds": 2.207,
+          "gpu_peak_alloc_mb": 58.8,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 2700.3,
+          "rss_peak_mb": 4340.1,
+          "note": "blend 0.5"
+        },
+        {
+          "name": "interp",
+          "seconds": 4.006,
+          "gpu_peak_alloc_mb": 2545.4,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 5453.0,
+          "rss_peak_mb": 5950.6,
+          "note": "x6 RIFE -> 139 frames cpu-fp32"
+        },
+        {
+          "name": "encode",
+          "seconds": 4.701,
+          "gpu_peak_alloc_mb": 58.8,
+          "gpu_peak_reserved_mb": 20668.0,
+          "gpu_alloc_after_mb": 58.8,
+          "rss_after_mb": 4984.3,
+          "rss_peak_mb": 8226.3,
+          "note": "120 frames @ 120.0 fps crf=16 x264 -> 1.1 MB"
+        }
+      ],
+      "total_seconds": 19.946,
+      "gpu_peak_alloc_mb": 14712.0,
+      "gpu_peak_reserved_mb": 20668.0,
+      "cpu_peak_rss_mb": 8226.3,
+      "output_frames": 120,
+      "output_fps": 120.0,
+      "output_mb": 1.1
+    }
+  ]
+}

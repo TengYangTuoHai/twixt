@@ -1,0 +1,14 @@
+{
+  "implementation": "rust-tch",
+  "label": "",
+  "input": {"path": "/tmp/vebench/out/py.f32", "width": 1280, "height": 720, "frames": 24},
+  "model": {"path": "/tmp/vebench/out/real_esrgan_x2.pt", "num_blocks": 23, "num_feat": 64, "num_grow_ch": 32, "scale": 2, "shuffle": 2, "precision": "half", "per_batch": 1},
+  "output": {"width": 2560, "height": 1440},
+  "model_load_seconds": 0.250806,
+  "baseline_rss_mb": 760.5,
+  "runs": [
+    {"run": 1, "seconds": 4.934777, "frames": 24, "values": 265420800, "rss_after_mb": 2207.3, "rss_peak_mb": 2207.3, "gpu_nvml_baseline_mb": 2417.1, "gpu_nvml_peak_mb": 5027.1, "gpu_nvml_delta_mb": 2610.0, "input_seconds": 0.182452, "forward_seconds": 1.860342, "output_seconds": 2.834828},
+    {"run": 2, "seconds": 4.462099, "frames": 24, "values": 265420800, "rss_after_mb": 2207.5, "rss_peak_mb": 2207.5, "gpu_nvml_baseline_mb": 5027.1, "gpu_nvml_peak_mb": 5027.1, "gpu_nvml_delta_mb": 0.0, "input_seconds": 0.141698, "forward_seconds": 1.535329, "output_seconds": 2.764633},
+    {"run": 3, "seconds": 4.455991, "frames": 24, "values": 265420800, "rss_after_mb": 2207.5, "rss_peak_mb": 2207.5, "gpu_nvml_baseline_mb": 5027.1, "gpu_nvml_peak_mb": 5027.1, "gpu_nvml_delta_mb": 0.0, "input_seconds": 0.142487, "forward_seconds": 1.534627, "output_seconds": 2.757803}
+  ]
+}

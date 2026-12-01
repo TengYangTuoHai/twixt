@@ -1,0 +1,13 @@
+{
+  "implementation": "rust-blend",
+  "label": "",
+  "input": {"original": "/tmp/vebench/out/py.f32", "enhanced": "/tmp/vebench/out/py_resize.f32", "width": 1280, "height": 720, "frames": 24, "factor": 0.5},
+  "output": {"width": 1920, "height": 1080, "values": 6220800},
+  "baseline_rss_mb": 825.3,
+  "runs": [
+    {"run": 1, "seconds": 0.119208, "frames": 24, "values": 149299200, "rss_after_mb": 1397.6, "rss_peak_mb": 1439.4},
+    {"run": 2, "seconds": 0.153804, "frames": 24, "values": 149299200, "rss_after_mb": 1497.9, "rss_peak_mb": 1497.9},
+    {"run": 3, "seconds": 0.108606, "frames": 24, "values": 149299200, "rss_after_mb": 1529.3, "rss_peak_mb": 1529.3}
+  ],
+  "min_seconds": 0.108606, "median_seconds": 0.119208, "max_seconds": 0.153804
+}

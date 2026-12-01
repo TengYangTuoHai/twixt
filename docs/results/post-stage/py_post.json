@@ -1,0 +1,49 @@
+{
+  "implementation": "python-pil-post",
+  "label": "",
+  "input": {
+    "original": "/tmp/vebench/out/py.f32",
+    "enhanced": "/tmp/vebench/out/upscale_720p.f32",
+    "src_width": 1280,
+    "src_height": 720,
+    "enhanced_width": 2560,
+    "enhanced_height": 1440,
+    "frames": 24,
+    "factor": 0.5
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080
+  },
+  "baseline_rss_mb": 3028.3,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 5.189671,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 4813.3,
+      "rss_peak_mb": 5905.5,
+      "baseline_delta_mb": 2877.2
+    },
+    {
+      "run": 2,
+      "seconds": 5.497821,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 4813.4,
+      "rss_peak_mb": 5900.6,
+      "baseline_delta_mb": 2872.3
+    },
+    {
+      "run": 3,
+      "seconds": 6.588837,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 4813.4,
+      "rss_peak_mb": 5893.0,
+      "baseline_delta_mb": 2864.7
+    }
+  ],
+  "median_seconds": 5.497821
+}

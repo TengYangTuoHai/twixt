@@ -1,0 +1,10 @@
+Small 64x64 check (2 input frames, 3 output frames, multiplier 2)
+
+The TensorExpr fuser changes fp16 numerics for very small tensors:
+- fused TorchScript vs eager: psnr=48.861 dB
+- TorchScript with --no-jit-fuse vs eager: psnr=72.544 dB
+- Rust JIT with --no-jit-fuse vs eager: psnr=77.593 dB
+
+For 1080p the fused path preserves quality (83.0 dB vs eager), so the default
+Rust JIT backend keeps fusion enabled. Use --no-jit-fuse when strict parity on
+small resolutions is required.

@@ -1,0 +1,7 @@
+impl              median   host peak  host payload
+python-pil       1.6438s    4434.9 MB      2292.9 MB
+rust             0.1192s    1497.9 MB       672.6 MB
+
+speed: 13.79x
+host peak RSS: 2.96x smaller in rust
+psnr=70.117 dB max_abs=0.011764707 mse=9.73415396e-08

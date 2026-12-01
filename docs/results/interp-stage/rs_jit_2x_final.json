@@ -1,0 +1,18 @@
+{
+  "implementation": "rust-rife-torchscript",
+  "label": "jit-2x-final",
+  "input": {"path": "out/py_post.f32", "width": 1920, "height": 1080, "frames": 24},
+  "model": {"path": "out/rife_1080p_nt.pt", "multiplier": 2, "precision": "half", "batch": 1, "jit_fuse": true},
+  "output": {"frames": 47, "width": 1920, "height": 1080},
+  "model_load_seconds": 0.315613,
+  "baseline_rss_mb": 1049.9,
+  "median_seconds": 0.453367,
+  "runs": [
+    {"run": 1, "seconds": 0.383188, "frames": 47, "values": 292377600, "rss_after_mb": 2553.4, "rss_peak_mb": 2553.4, "gpu_nvml_baseline_mb": 3151.1, "gpu_nvml_peak_mb": 3151.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 2, "seconds": 0.624373, "frames": 47, "values": 292377600, "rss_after_mb": 2553.6, "rss_peak_mb": 2553.6, "gpu_nvml_baseline_mb": 3151.1, "gpu_nvml_peak_mb": 3151.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 3, "seconds": 0.778624, "frames": 47, "values": 292377600, "rss_after_mb": 2553.6, "rss_peak_mb": 2553.6, "gpu_nvml_baseline_mb": 3151.1, "gpu_nvml_peak_mb": 3151.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 4, "seconds": 0.523546, "frames": 47, "values": 292377600, "rss_after_mb": 2553.6, "rss_peak_mb": 2553.6, "gpu_nvml_baseline_mb": 3151.1, "gpu_nvml_peak_mb": 3151.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 5, "seconds": 0.357945, "frames": 47, "values": 292377600, "rss_after_mb": 2553.6, "rss_peak_mb": 2553.6, "gpu_nvml_baseline_mb": 3151.1, "gpu_nvml_peak_mb": 3151.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 6, "seconds": 0.357890, "frames": 47, "values": 292377600, "rss_after_mb": 2553.6, "rss_peak_mb": 2553.6, "gpu_nvml_baseline_mb": 3151.1, "gpu_nvml_peak_mb": 3151.1, "gpu_nvml_delta_mb": 0.0}
+  ]
+}

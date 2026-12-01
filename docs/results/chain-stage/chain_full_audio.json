@@ -1,0 +1,11 @@
+{
+  "implementation": "rust-chain",
+  "label": "chain-full-audio",
+  "input": {"path": "/instance/input/bench_1s_lemon.mp4", "width": 1280, "height": 720, "frames": 24, "fps": 23.999808},
+  "output": {"path": "/tmp/vebench/out/chain_full_audio.mp4", "width": 1920, "height": 1080, "frames": 120, "fps": 120.000000, "bytes": 1177899},
+  "config": {"upscale_model": "/tmp/vebench/out/real_esrgan_x2.pt", "interp_model": "/tmp/vebench/out/rife_v4.26.pt", "per_batch": 1, "interp_batch": 3, "precision": "half", "blend": 0.500, "crf": 16, "multiplier": 6, "fps_mode": "exact", "audio": true},
+  "stages": {"decode_seconds": 0.311377, "upscale_seconds": 5.124950, "post_seconds": 0.324041, "interp_seconds": 5.655456, "resample_seconds": 0.000019, "encode_seconds": 5.179662},
+  "total_seconds": 16.671814,
+  "baseline_rss_mb": 368.9,
+  "rss_peak_mb": 4869.3
+}

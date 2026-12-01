@@ -1,0 +1,21 @@
+H.264 encode, 1920x1080, 139 frames, 120 fps, libx264 yuv420p crf=16
+Input: py_interp.f32
+Repeat: 2
+
+python torch + ffmpeg: median 3.8897 s, host peak 3802.8 MB
+rust + ffmpeg:        median 3.9768 s, host peak 3678.7 MB
+
+speed: 0.98x
+host peak RSS: 1.03x smaller in rust
+
+python mp4: 1218866 bytes sha256=01894cc8b71f2351404d0f91d43099df428b64d2cc76f0d8c02522b851943452
+rust   mp4: 1218866 bytes sha256=01894cc8b71f2351404d0f91d43099df428b64d2cc76f0d8c02522b851943452
+bit-identical
+
+Note: this is a single-run comparison. x264 is multithreaded, so repeated runs
+of the same input do not guarantee byte-identical MP4s; the rgb24 input frames
+are the deterministic part.
+
+x264 is the bottleneck: both implementations spend almost all time inside ffmpeg's
+libx264 encoder. Rust removes Python tensor/to-bytes overhead but cannot shorten
+the encoder itself; the measured speed difference is within noise.

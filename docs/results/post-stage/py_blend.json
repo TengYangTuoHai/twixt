@@ -1,0 +1,47 @@
+{
+  "implementation": "python-pil-blend",
+  "label": "",
+  "input": {
+    "original": "/tmp/vebench/out/py.f32",
+    "enhanced": "/tmp/vebench/out/py_resize.f32",
+    "width": 1280,
+    "height": 720,
+    "frames": 24,
+    "factor": 0.5
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080
+  },
+  "baseline_rss_mb": 2142.0,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 1.658668,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 3347.0,
+      "rss_peak_mb": 4434.9,
+      "baseline_delta_mb": 2292.9
+    },
+    {
+      "run": 2,
+      "seconds": 1.643837,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 3347.1,
+      "rss_peak_mb": 4447.6,
+      "baseline_delta_mb": 2305.6
+    },
+    {
+      "run": 3,
+      "seconds": 1.618443,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 3347.1,
+      "rss_peak_mb": 4426.2,
+      "baseline_delta_mb": 2284.2
+    }
+  ],
+  "median_seconds": 1.643837
+}

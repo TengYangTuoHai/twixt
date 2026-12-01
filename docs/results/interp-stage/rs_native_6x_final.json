@@ -1,0 +1,18 @@
+{
+  "implementation": "rust-rife",
+  "label": "native-6x-final",
+  "input": {"path": "out/py_post.f32", "width": 1920, "height": 1080, "frames": 24},
+  "model": {"path": "out/rife_v4.26.pt", "multiplier": 6, "precision": "half", "batch": 3, "jit_fuse": true},
+  "output": {"frames": 139, "width": 1920, "height": 1080},
+  "model_load_seconds": 0.235702,
+  "baseline_rss_mb": 1090.6,
+  "median_seconds": 1.468663,
+  "runs": [
+    {"run": 1, "seconds": 2.668264, "frames": 139, "values": 864691200, "rss_after_mb": 4711.8, "rss_peak_mb": 4711.8, "gpu_nvml_baseline_mb": 4629.1, "gpu_nvml_peak_mb": 4629.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 2, "seconds": 1.974318, "frames": 139, "values": 864691200, "rss_after_mb": 4712.1, "rss_peak_mb": 4712.1, "gpu_nvml_baseline_mb": 4629.1, "gpu_nvml_peak_mb": 4629.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 3, "seconds": 1.536822, "frames": 139, "values": 864691200, "rss_after_mb": 4712.1, "rss_peak_mb": 4712.1, "gpu_nvml_baseline_mb": 4629.1, "gpu_nvml_peak_mb": 4629.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 4, "seconds": 1.391703, "frames": 139, "values": 864691200, "rss_after_mb": 4712.1, "rss_peak_mb": 4712.1, "gpu_nvml_baseline_mb": 4629.1, "gpu_nvml_peak_mb": 4629.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 5, "seconds": 1.400504, "frames": 139, "values": 864691200, "rss_after_mb": 4712.1, "rss_peak_mb": 4712.1, "gpu_nvml_baseline_mb": 4629.1, "gpu_nvml_peak_mb": 4629.1, "gpu_nvml_delta_mb": 0.0},
+    {"run": 6, "seconds": 1.397003, "frames": 139, "values": 864691200, "rss_after_mb": 4712.1, "rss_peak_mb": 4712.1, "gpu_nvml_baseline_mb": 4629.1, "gpu_nvml_peak_mb": 4629.1, "gpu_nvml_delta_mb": 0.0}
+  ]
+}

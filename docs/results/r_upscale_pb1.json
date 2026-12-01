@@ -1,0 +1,61 @@
+{
+  "label": "pb=1 1080p upscale only",
+  "video": "/instance/input/bench_1s_lemon.mp4",
+  "out": "/tmp/vebench/out/bench_1s_lemon_1920x1080_120fps.mp4",
+  "input": {
+    "width": 1280,
+    "height": 720,
+    "fps": 23.99980800153599,
+    "duration": 1.024,
+    "has_audio": true
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "target_fps": 120.0,
+    "blend": 0.5,
+    "per_batch": 1,
+    "precision": "float16",
+    "crf": 16,
+    "stages": [
+      "decode",
+      "upscale"
+    ],
+    "interp_out": "cpu-fp32"
+  },
+  "gpu": "NVIDIA RTX 6000D",
+  "torch": "2.13.0+cu130",
+  "model_load_seconds": 2.13,
+  "baseline_rss_mb": 915.7,
+  "runs": [
+    {
+      "run": 1,
+      "stages": [
+        {
+          "name": "decode",
+          "seconds": 0.267,
+          "gpu_peak_alloc_mb": 32.0,
+          "gpu_peak_reserved_mb": 34.0,
+          "gpu_alloc_after_mb": 32.0,
+          "rss_after_mb": 1174.0,
+          "rss_peak_mb": 1351.4,
+          "note": "24 frames 1280x720"
+        },
+        {
+          "name": "upscale",
+          "seconds": 4.074,
+          "gpu_peak_alloc_mb": 1863.7,
+          "gpu_peak_reserved_mb": 2634.0,
+          "gpu_alloc_after_mb": 32.0,
+          "rss_after_mb": 2394.9,
+          "rss_peak_mb": 4493.1,
+          "note": "x2 ESRGAN per_batch=1 float16 -> 2560x1440"
+        }
+      ],
+      "total_seconds": 4.341,
+      "gpu_peak_alloc_mb": 1863.7,
+      "gpu_peak_reserved_mb": 2634.0,
+      "cpu_peak_rss_mb": 4493.1
+    }
+  ]
+}

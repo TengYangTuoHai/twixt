@@ -1,0 +1,45 @@
+{
+  "implementation": "python-pil",
+  "label": "",
+  "input": {
+    "path": "/tmp/vebench/out/upscale_720p.f32",
+    "width": 2560,
+    "height": 1440,
+    "frames": 24
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080
+  },
+  "baseline_rss_mb": 2521.3,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 3.041507,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 3352.9,
+      "rss_peak_mb": 3703.3,
+      "baseline_delta_mb": 1182.0
+    },
+    {
+      "run": 2,
+      "seconds": 2.912947,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 3352.9,
+      "rss_peak_mb": 3711.1,
+      "baseline_delta_mb": 1189.8
+    },
+    {
+      "run": 3,
+      "seconds": 2.701743,
+      "frames": 24,
+      "values": 149299200,
+      "rss_after_mb": 3376.7,
+      "rss_peak_mb": 3681.5,
+      "baseline_delta_mb": 1160.2
+    }
+  ],
+  "median_seconds": 2.912947
+}

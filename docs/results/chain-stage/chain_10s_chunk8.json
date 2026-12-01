@@ -1,0 +1,12 @@
+{
+  "implementation": "rust-chain",
+  "label": "chain-10s-chunk8",
+  "input": {"path": "/instance/input/lemon_batch_06.mp4", "width": 1280, "height": 720, "frames": 241, "fps": 23.999808},
+  "output": {"path": "/tmp/vebench/out/chain_10s_chunk8.mp4", "width": 1920, "height": 1080, "frames": 1205, "fps": 120.000000, "bytes": 12745363},
+  "config": {"upscale_model": "/tmp/vebench/out/real_esrgan_x2.pt", "interp_model": "/tmp/vebench/out/rife_v4.26.pt", "per_batch": 1, "interp_batch": 3, "chunk_frames": 8, "precision": "half", "blend": 0.500, "crf": 16, "multiplier": 6, "fps_mode": "exact", "audio": true},
+  "stages": {"decode_seconds": 1.867356, "upscale_seconds": 56.087948, "post_seconds": 2.948518, "interp_seconds": 56.412788, "resample_seconds": 0.000000, "encode_seconds": 18.725002},
+  "total_seconds": 138.950384,
+  "warmup_seconds": 0.821912,
+  "baseline_rss_mb": 877.8,
+  "rss_peak_mb": 5234.1
+}

@@ -1,0 +1,9 @@
+input: /tmp/vebench/out/py.f32  1280x720 x 24 frames
+impl            median   host peak  host payload   GPU peak  GPU delta
+python         4.9644s    4740.6 MB      3344.1 MB  22949.1 MB  20720.0 MB
+rust-tch       5.4123s    2478.4 MB      1718.0 MB  23047.1 MB  20630.0 MB
+
+speed: 0.92x
+host peak RSS: 1.91x smaller in rust
+GPU NVML delta: 1.00x smaller in rust
+python torch allocator peak: 14685.2 MB (reserved 20654.0 MB)

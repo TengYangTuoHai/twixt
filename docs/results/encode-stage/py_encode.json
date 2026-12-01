@@ -1,0 +1,36 @@
+{
+  "implementation": "python-torch-encode",
+  "label": "",
+  "input": {
+    "path": "/tmp/vebench/out/py_interp.f32",
+    "width": 1920,
+    "height": 1080,
+    "frames": 139,
+    "fps": 120.0
+  },
+  "output": {
+    "path": "/tmp/vebench/out/py_encode.mp4",
+    "crf": 16,
+    "bytes": 1218866
+  },
+  "baseline_rss_mb": 499.0,
+  "median_seconds": 3.889661,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 3.645483,
+      "frames": 139,
+      "output_bytes": 1218866,
+      "rss_after_mb": 3803.0,
+      "rss_peak_mb": 3803.0
+    },
+    {
+      "run": 2,
+      "seconds": 4.13384,
+      "frames": 139,
+      "output_bytes": 1218866,
+      "rss_after_mb": 3802.6,
+      "rss_peak_mb": 3802.6
+    }
+  ]
+}
