@@ -25,6 +25,7 @@ struct Args {
     crf: i64,
     gpu: usize,
     workers: usize,
+    decode_threads: Option<usize>,
     limit_frames: usize,
     chunk_frames: usize,
     stream_decode: bool,
@@ -56,24 +57,32 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
     }
     .clamp(1.0, 16.0) as i64;
     let warmup_started = Instant::now();
-    if args.warmup {
-        upscale::warmup(src_w, src_h, &args.upscale_model, &args.precision, args.gpu)?;
-        if multiplier > 1 {
+    let (mut prepared_upscale, mut prepared_interp) = if args.warmup {
+        let upscale_runner =
+            upscale::UpscaleRunner::new(&args.upscale_model, &args.precision, args.gpu)?;
+        upscale_runner.warmup(src_w, src_h)?;
+        let interp_runner = if multiplier > 1 {
             let batch = if args.interp_batch > 0 {
                 args.interp_batch
             } else {
                 multiplier - 1
             };
-            interp::warmup(
+            let runner = interp::InterpRunner::new(
                 args.width,
                 args.height,
                 &args.interp_model,
                 &args.precision,
                 args.gpu,
-                batch,
             )?;
-        }
-    }
+            runner.warmup(batch)?;
+            Some(runner)
+        } else {
+            None
+        };
+        (Some(upscale_runner), interp_runner)
+    } else {
+        (None, None)
+    };
     let warmup_seconds = warmup_started.elapsed().as_secs_f64();
     metrics::reset_peak_rss();
     let baseline_rss = metrics::read_status().0;
@@ -91,6 +100,18 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         info.nb_frames.map(|n| n as usize).unwrap_or(0)
     };
     if args.stream_decode && args.chunk_frames > 0 && multiplier > 1 && known_frames > 32 {
+        let upscale_runner = prepared_upscale.take().map(Ok).unwrap_or_else(|| {
+            upscale::UpscaleRunner::new(&args.upscale_model, &args.precision, args.gpu)
+        })?;
+        let interp_runner = prepared_interp.take().map(Ok).unwrap_or_else(|| {
+            interp::InterpRunner::new(
+                args.width,
+                args.height,
+                &args.interp_model,
+                &args.precision,
+                args.gpu,
+            )
+        })?;
         let (
             decode_seconds,
             upscale_seconds,
@@ -109,6 +130,8 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
             multiplier,
             source_fps,
             output_fps,
+            &upscale_runner,
+            &interp_runner,
         )?;
         let total_seconds = total_started.elapsed().as_secs_f64();
         let (_, rss_peak_mb) = metrics::read_status();
@@ -162,27 +185,36 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
     }
 
     let started = Instant::now();
-    let decoded = decode::decode(&DecodeOptions {
+    let (decoded, original) = decode::decode_retain_rgb24(&DecodeOptions {
         ffmpeg: &args.ffmpeg,
         input: &args.input,
         width: info.width,
         height: info.height,
         expected_frames: info.nb_frames.map(|n| n as usize),
         limit_frames: args.limit_frames,
-        threads: None,
+        threads: args.decode_threads,
         workers: args.workers,
         mode: Mode::Retain,
         hash: false,
     })?;
     let decode_seconds = started.elapsed().as_secs_f64();
     let frames = decoded.frames as i64;
-    let original = decoded
-        .data
-        .ok_or_else(|| "decode did not retain frames".to_string())?;
     if frames < 2 {
         return Err(format!("need at least 2 frames, got {frames}"));
     }
-    if args.chunk_frames > 0 && multiplier > 1 {
+    if multiplier > 1 {
+        let upscale_runner = prepared_upscale.take().map(Ok).unwrap_or_else(|| {
+            upscale::UpscaleRunner::new(&args.upscale_model, &args.precision, args.gpu)
+        })?;
+        let interp_runner = prepared_interp.take().map(Ok).unwrap_or_else(|| {
+            interp::InterpRunner::new(
+                args.width,
+                args.height,
+                &args.interp_model,
+                &args.precision,
+                args.gpu,
+            )
+        })?;
         let (
             upscale_seconds,
             post_seconds,
@@ -192,7 +224,16 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
             output_frames,
             output_bytes,
         ) = run_chunked_chain(
-            &args, &original, frames, src_w, src_h, multiplier, source_fps, output_fps,
+            &args,
+            &original,
+            frames,
+            src_w,
+            src_h,
+            multiplier,
+            source_fps,
+            output_fps,
+            &upscale_runner,
+            &interp_runner,
         )?;
         let total_seconds = total_started.elapsed().as_secs_f64();
         let (_, rss_peak_mb) = metrics::read_status();
@@ -245,21 +286,16 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    let upscale_runner = prepared_upscale.take().map(Ok).unwrap_or_else(|| {
+        upscale::UpscaleRunner::new(&args.upscale_model, &args.precision, args.gpu)
+    })?;
     let started = Instant::now();
-    let (enhanced, enh_w, enh_h) = upscale::run_frames(
-        &original,
-        src_w,
-        src_h,
-        frames,
-        &args.upscale_model,
-        args.per_batch,
-        &args.precision,
-        args.gpu,
-    )?;
+    let (enhanced, enh_w, enh_h) =
+        upscale_runner.run_rgb24(&original, src_w, src_h, frames, args.per_batch)?;
     let upscale_seconds = started.elapsed().as_secs_f64();
 
     let started = Instant::now();
-    let post = post::post_frames(
+    let post = post::post_rgb24_frames(
         &original,
         &enhanced,
         frames as usize,
@@ -382,14 +418,14 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
 
 struct ChunkProcessor<'a> {
     args: &'a Args,
-    encoder: encode::StreamEncoder,
+    encoder: encode::AsyncEncoder,
     upscale_runner: &'a upscale::UpscaleRunner,
     interp_runner: &'a interp::InterpRunner,
+    previous_post: Option<Vec<f32>>,
     indices: Vec<usize>,
     idx_pos: usize,
     global_base: usize,
     output_frames: usize,
-    out_len: usize,
     upscale_seconds: f64,
     post_seconds: f64,
     interp_seconds: f64,
@@ -400,7 +436,7 @@ impl<'a> ChunkProcessor<'a> {
     fn new(
         args: &'a Args,
         indices: Vec<usize>,
-        encoder: encode::StreamEncoder,
+        encoder: encode::AsyncEncoder,
         upscale_runner: &'a upscale::UpscaleRunner,
         interp_runner: &'a interp::InterpRunner,
     ) -> Self {
@@ -409,11 +445,11 @@ impl<'a> ChunkProcessor<'a> {
             encoder,
             upscale_runner,
             interp_runner,
+            previous_post: None,
             indices,
             idx_pos: 0,
             global_base: 0,
             output_frames: 0,
-            out_len: (args.width * args.height * 3) as usize,
             upscale_seconds: 0.0,
             post_seconds: 0.0,
             interp_seconds: 0.0,
@@ -424,21 +460,20 @@ impl<'a> ChunkProcessor<'a> {
     #[allow(clippy::too_many_arguments)]
     fn process(
         &mut self,
-        src: &[f32],
+        src: &[u8],
         chunk_frames: i64,
         src_w: i64,
         src_h: i64,
         multiplier: i64,
-        include_first: bool,
     ) -> Result<(), String> {
         let started = Instant::now();
         let (enhanced, enh_w, enh_h) =
             self.upscale_runner
-                .run(src, src_w, src_h, chunk_frames, self.args.per_batch)?;
+                .run_rgb24(src, src_w, src_h, chunk_frames, self.args.per_batch)?;
         self.upscale_seconds += started.elapsed().as_secs_f64();
 
         let started = Instant::now();
-        let post = post::post_frames(
+        let post = post::post_rgb24_frames(
             src,
             &enhanced,
             chunk_frames as usize,
@@ -459,22 +494,47 @@ impl<'a> ChunkProcessor<'a> {
         } else {
             multiplier - 1
         };
-        let interp =
-            self.interp_runner
-                .run(&post, chunk_frames, multiplier, batch, include_first)?;
+        let source_frame_len = (self.args.width * self.args.height * 3) as usize;
+        let previous_post = self.previous_post.as_deref();
+        let include_first = previous_post.is_none();
+        let runner = self.interp_runner;
+        let encoder = &mut self.encoder;
+        let indices = &self.indices;
+        let idx_pos = &mut self.idx_pos;
+        let output_frames = &mut self.output_frames;
+        let global_base = self.global_base;
+        let keep_timestep = |pair_index: usize, timestep_index: usize| {
+            let local_index =
+                usize::from(include_first) + pair_index * multiplier as usize + timestep_index;
+            let global_index = global_base + local_index;
+            let position = indices.partition_point(|&index| index < global_index);
+            position < indices.len() && indices[position] == global_index
+        };
+        let chunk_out = runner.run_with_prefix_to(
+            previous_post,
+            &post,
+            chunk_frames,
+            multiplier,
+            batch,
+            include_first,
+            keep_timestep,
+            |frame, local_index| {
+                let global_index = global_base + local_index;
+                while *idx_pos < indices.len() && indices[*idx_pos] == global_index {
+                    encoder.write_rgb24_frame(frame)?;
+                    *idx_pos += 1;
+                    *output_frames += 1;
+                }
+                Ok(())
+            },
+        )?;
+        self.previous_post = Some(
+            post[(chunk_frames as usize - 1) * source_frame_len
+                ..chunk_frames as usize * source_frame_len]
+                .to_vec(),
+        );
         self.interp_seconds += started.elapsed().as_secs_f64();
-        let chunk_out = interp.len() / self.out_len;
         let global_end = self.global_base + chunk_out;
-
-        let started = Instant::now();
-        while self.idx_pos < self.indices.len() && self.indices[self.idx_pos] < global_end {
-            let local = self.indices[self.idx_pos] - self.global_base;
-            self.encoder
-                .write_frame(&interp[local * self.out_len..(local + 1) * self.out_len])?;
-            self.idx_pos += 1;
-            self.output_frames += 1;
-        }
-        self.encode_seconds += started.elapsed().as_secs_f64();
         self.global_base = global_end;
         Ok(())
     }
@@ -514,24 +574,17 @@ fn run_streaming_chain(
     multiplier: i64,
     source_fps: f64,
     output_fps: f64,
+    upscale_runner: &upscale::UpscaleRunner,
+    interp_runner: &interp::InterpRunner,
 ) -> Result<(f64, f64, f64, f64, f64, f64, usize, u64), String> {
     let total_interp = ((total_frames as i64 - 1) * multiplier + 1) as usize;
     let indices = resample_indices(total_interp, multiplier as usize, source_fps, output_fps);
-    let upscale_runner =
-        upscale::UpscaleRunner::new(&args.upscale_model, &args.precision, args.gpu)?;
-    let interp_runner = interp::InterpRunner::new(
-        args.width,
-        args.height,
-        &args.interp_model,
-        &args.precision,
-        args.gpu,
-    )?;
     let audio_source = if args.no_audio {
         None
     } else {
         Some(args.audio_source.as_deref().unwrap_or(args.input.as_str()))
     };
-    let encoder = encode::StreamEncoder::new(
+    let encoder = encode::AsyncEncoder::new(
         args.width,
         args.height,
         output_fps,
@@ -539,13 +592,12 @@ fn run_streaming_chain(
         &args.output,
         audio_source,
         &args.ffmpeg,
+        2,
     )?;
-    let mut processor =
-        ChunkProcessor::new(args, indices, encoder, &upscale_runner, &interp_runner);
+    let mut processor = ChunkProcessor::new(args, indices, encoder, upscale_runner, interp_runner);
     let chunk_size = args.chunk_frames.max(2);
     let frame_len = (src_w * src_h * 3) as usize;
-    let mut pending: Vec<f32> = Vec::with_capacity((chunk_size + 1) * frame_len);
-    let mut pending_start = 0i64;
+    let mut pending: Vec<u8> = Vec::with_capacity((chunk_size + 1) * frame_len);
     let mut received = 0usize;
     let started = Instant::now();
     let opts = DecodeOptions {
@@ -555,33 +607,18 @@ fn run_streaming_chain(
         height: info.height,
         expected_frames: Some(total_frames),
         limit_frames: args.limit_frames,
-        threads: None,
+        threads: args.decode_threads,
         workers: args.workers,
         mode: Mode::Retain,
         hash: false,
     };
-    let decoded = decode::decode_stream(&opts, |frame| {
+    let decoded = decode::decode_stream_rgb24(&opts, |frame| {
         pending.extend_from_slice(frame);
         received += 1;
         let pending_frames = pending.len() / frame_len;
-        let target = if pending_start == 0 {
-            chunk_size
-        } else {
-            chunk_size + 1
-        };
-        if received < total_frames && pending_frames >= target {
-            processor.process(
-                &pending,
-                pending_frames as i64,
-                src_w,
-                src_h,
-                multiplier,
-                pending_start == 0,
-            )?;
-            let last = pending[(pending_frames - 1) * frame_len..].to_vec();
+        if received < total_frames && pending_frames >= chunk_size {
+            processor.process(&pending, pending_frames as i64, src_w, src_h, multiplier)?;
             pending.clear();
-            pending.extend_from_slice(&last);
-            pending_start += pending_frames as i64 - 1;
         }
         Ok(())
     })?;
@@ -593,14 +630,7 @@ fn run_streaming_chain(
     }
     let pending_frames = pending.len() / frame_len;
     if pending_frames > 0 {
-        processor.process(
-            &pending,
-            pending_frames as i64,
-            src_w,
-            src_h,
-            multiplier,
-            pending_start == 0,
-        )?;
+        processor.process(&pending, pending_frames as i64, src_w, src_h, multiplier)?;
     }
     let process_seconds = processor.upscale_seconds
         + processor.post_seconds
@@ -631,13 +661,15 @@ fn run_streaming_chain(
 #[allow(clippy::too_many_arguments)]
 fn run_chunked_chain(
     args: &Args,
-    original: &[f32],
+    original: &[u8],
     frames: i64,
     src_w: i64,
     src_h: i64,
     multiplier: i64,
     source_fps: f64,
     output_fps: f64,
+    upscale_runner: &upscale::UpscaleRunner,
+    interp_runner: &interp::InterpRunner,
 ) -> Result<(f64, f64, f64, f64, f64, usize, u64), String> {
     let total_interp = ((frames - 1) * multiplier + 1) as usize;
     let indices = resample_indices(total_interp, multiplier as usize, source_fps, output_fps);
@@ -646,7 +678,7 @@ fn run_chunked_chain(
     } else {
         Some(args.audio_source.as_deref().unwrap_or(args.input.as_str()))
     };
-    let mut encoder = encode::StreamEncoder::new(
+    let mut encoder = encode::AsyncEncoder::new(
         args.width,
         args.height,
         output_fps,
@@ -654,19 +686,15 @@ fn run_chunked_chain(
         &args.output,
         audio_source,
         &args.ffmpeg,
-    )?;
-    let upscale_runner =
-        upscale::UpscaleRunner::new(&args.upscale_model, &args.precision, args.gpu)?;
-    let interp_runner = interp::InterpRunner::new(
-        args.width,
-        args.height,
-        &args.interp_model,
-        &args.precision,
-        args.gpu,
+        2,
     )?;
     let in_len = (src_w * src_h * 3) as usize;
-    let out_len = (args.width * args.height * 3) as usize;
-    let chunk_size = args.chunk_frames.max(2) as i64;
+    let out_frame_len = (args.width * args.height * 3) as usize;
+    let chunk_size = if args.chunk_frames == 0 {
+        frames.max(1)
+    } else {
+        args.chunk_frames.max(2) as i64
+    };
     let mut start = 0i64;
     let mut global_base = 0usize;
     let mut idx_pos = 0usize;
@@ -675,20 +703,20 @@ fn run_chunked_chain(
     let mut post_seconds = 0.0;
     let mut interp_seconds = 0.0;
     let mut encode_seconds = 0.0;
+    let mut previous_post: Option<Vec<f32>> = None;
 
-    while start < frames - 1 {
-        let end = (start + chunk_size - 1).min(frames - 1);
-        let chunk_frames = end - start + 1;
-        let include_first = start == 0;
-        let src = &original[start as usize * in_len..(end as usize + 1) * in_len];
+    while start < frames {
+        let end = (start + chunk_size).min(frames);
+        let chunk_frames = end - start;
+        let src = &original[start as usize * in_len..end as usize * in_len];
 
         let started = Instant::now();
         let (enhanced, enh_w, enh_h) =
-            upscale_runner.run(src, src_w, src_h, chunk_frames, args.per_batch)?;
+            upscale_runner.run_rgb24(src, src_w, src_h, chunk_frames, args.per_batch)?;
         upscale_seconds += started.elapsed().as_secs_f64();
 
         let started = Instant::now();
-        let post = post::post_frames(
+        let post = post::post_rgb24_frames(
             src,
             &enhanced,
             chunk_frames as usize,
@@ -709,19 +737,40 @@ fn run_chunked_chain(
         } else {
             multiplier - 1
         };
-        let interp = interp_runner.run(&post, chunk_frames, multiplier, batch, include_first)?;
+        let previous_frame = previous_post.as_deref();
+        let include_first = previous_frame.is_none();
+        let keep_timestep = |pair_index: usize, timestep_index: usize| {
+            let local_index =
+                usize::from(include_first) + pair_index * multiplier as usize + timestep_index;
+            let global_index = global_base + local_index;
+            let position = indices.partition_point(|&index| index < global_index);
+            position < indices.len() && indices[position] == global_index
+        };
+        let chunk_out = interp_runner.run_with_prefix_to(
+            previous_frame,
+            &post,
+            chunk_frames,
+            multiplier,
+            batch,
+            include_first,
+            keep_timestep,
+            |frame, local_index| {
+                let global_index = global_base + local_index;
+                while idx_pos < indices.len() && indices[idx_pos] == global_index {
+                    encoder.write_rgb24_frame(frame)?;
+                    idx_pos += 1;
+                    output_frames += 1;
+                }
+                Ok(())
+            },
+        )?;
+        previous_post = Some(
+            post[(chunk_frames as usize - 1) * out_frame_len
+                ..chunk_frames as usize * out_frame_len]
+                .to_vec(),
+        );
         interp_seconds += started.elapsed().as_secs_f64();
-        let chunk_out = interp.len() / out_len;
         let global_end = global_base + chunk_out;
-
-        let started = Instant::now();
-        while idx_pos < indices.len() && indices[idx_pos] < global_end {
-            let local = indices[idx_pos] - global_base;
-            encoder.write_frame(&interp[local * out_len..(local + 1) * out_len])?;
-            idx_pos += 1;
-            output_frames += 1;
-        }
-        encode_seconds += started.elapsed().as_secs_f64();
         global_base = global_end;
         start = end;
     }
@@ -812,13 +861,16 @@ fn report_json(
         output_bytes
     ));
     out.push_str(&format!(
-        "  \"config\": {{\"upscale_model\": {}, \"interp_model\": {}, \"per_batch\": {}, \"interp_batch\": {}, \"chunk_frames\": {}, \"stream_decode\": {}, \"precision\": {}, \"blend\": {:.3}, \"crf\": {}, \"multiplier\": {}, \"fps_mode\": {}, \"audio\": {}}},\n",
+        "  \"config\": {{\"upscale_model\": {}, \"interp_model\": {}, \"per_batch\": {}, \"interp_batch\": {}, \"chunk_frames\": {}, \"stream_decode\": {}, \"decode_threads\": {}, \"precision\": {}, \"blend\": {:.3}, \"crf\": {}, \"multiplier\": {}, \"fps_mode\": {}, \"audio\": {}}},\n",
         json_string(&args.upscale_model),
         json_string(&args.interp_model),
         args.per_batch,
         args.interp_batch,
         args.chunk_frames,
         args.stream_decode,
+        args.decode_threads
+            .map(|threads| threads.to_string())
+            .unwrap_or_else(|| "null".to_string()),
         json_string(&args.precision),
         args.blend,
         args.crf,
@@ -854,6 +906,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         crf: 16,
         gpu: 0,
         workers: default_workers(),
+        decode_threads: Some(2),
         limit_frames: 0,
         chunk_frames: 8,
         stream_decode: true,
@@ -891,6 +944,10 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--crf" => args.crf = parse_i64(&next()?, flag)?,
             "--gpu" => args.gpu = parse_i64(&next()?, flag)?.max(0) as usize,
             "--workers" => args.workers = parse_i64(&next()?, flag)?.max(1) as usize,
+            "--decode-threads" => {
+                let threads = parse_i64(&next()?, flag)?.max(0) as usize;
+                args.decode_threads = (threads > 0).then_some(threads);
+            }
             "--limit-frames" => args.limit_frames = parse_i64(&next()?, flag)?.max(0) as usize,
             "--chunk-frames" => args.chunk_frames = parse_i64(&next()?, flag)?.max(0) as usize,
             "--no-stream-decode" => args.stream_decode = false,
@@ -952,11 +1009,13 @@ fn print_usage() {
          --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt \
          [--target-fps 120] [--output-fps F] [--per-batch 1] [--interp-batch 3] \
          [--precision half] [--blend 0.5] [--crf 16] [--gpu 0] [--workers 8] \
+         [--decode-threads 2] \
          [--limit-frames N] [--chunk-frames N] [--fps-mode exact|round] [--warmup] \
          [--no-stream-decode] [--no-audio] [--audio-source FILE] \
          [--ffmpeg PATH] [--ffprobe PATH] [--json FILE] [--label STR]"
     );
     println!("  --chunk-frames N: 0 disables chunking; default 8.");
+    println!("  --decode-threads N: FFmpeg decoder threads; 0 uses FFmpeg auto, default 2.");
     println!("  --no-stream-decode: retain decoded frames; default streams for >32 frames.");
 }
 

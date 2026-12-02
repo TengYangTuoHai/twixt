@@ -1,0 +1,74 @@
+2026-12-02 optimized/previous chain comparison
+
+1s 1080p120, old/new alternating 3 runs:
+old totals: 15.37316, 15.027271, 15.203752 s
+new totals: 5.887789, 5.82587, 5.766477 s
+old median: 15.203752 s
+new median: 5.82587 s
+speedup: 2.61x
+old median RSS: 2940.6 MB
+new median RSS: 1669.3 MB
+PSNR old/new: 50.985170, 50.853755, 50.925127 dB
+PSNR new/new representative: 50.966047 dB
+
+10s 1080p120, 241 input frames:
+old: 141.502387 s, 3246.6 MB, 1205 frames
+new: 49.231513 s, 1693.2 MB, 1205 frames
+speedup: 2.87x
+PSNR old/new: 49.432825 dB
+
+4K120, 24 input frames:
+old: 39.466716 s, 6841.6 MB, 120 frames
+new: 13.375104 s, 2676.6 MB, 120 frames
+speedup: 2.95x
+PSNR old/new: 53.103786 dB
+
+1080p60, 24 input frames:
+old: 10.797758 s, 2442.7 MB, 60 frames
+new: 5.348831 s, 1674.6 MB, 60 frames
+speedup: 2.02x
+PSNR old/new: 51.257453 dB
+
+Original Python comparison, same GPU/container/input/settings:
+
+1s 1080p120, Python repeat=3:
+totals: 15.827, 15.265, 15.128 s
+median: 15.265 s
+RSS: 8215.5 MB
+current Rust: 5.82587 s, 1669.3 MB
+speedup: 2.62x
+memory reduction: 4.92x
+PSNR Python/Rust: 50.691839 dB
+SSIM Python/Rust: 0.994739
+PSNR Python/old Rust: 50.771254 dB
+PSNR Python/new Rust: 50.732076 dB
+
+10s 1080p120, 241 input frames:
+Python: 148.621 s, 72278.4 MB, 1205 frames
+Rust: 49.231513 s, 1693.2 MB, 1205 frames
+speedup: 3.02x
+memory reduction: 42.69x
+PSNR Python/Rust: 49.149742 dB
+SSIM Python/Rust: 0.993912
+PSNR Python/old Rust: 49.150098 dB
+PSNR Python/new Rust: 49.149742 dB
+
+4K120, 24 input frames:
+Python: 42.889 s, 28318.1 MB, 120 frames
+Rust: 13.375104 s, 2676.6 MB, 120 frames
+speedup: 3.21x
+memory reduction: 10.58x
+PSNR Python/Rust: 52.903595 dB
+SSIM Python/Rust: 0.996408
+PSNR Python/old Rust: 52.873879 dB
+PSNR Python/new Rust: 52.903595 dB
+
+1080p60, 24 input frames:
+Python: 12.680 s, 5150.0 MB, 60 frames
+Rust: 5.348831 s, 1674.6 MB, 60 frames
+speedup: 2.37x
+memory reduction: 3.08x
+PSNR Python/Rust: 51.093369 dB
+SSIM Python/Rust: 0.995028
+PSNR Python/old Rust: 51.057126 dB
+PSNR Python/new Rust: 51.093369 dB

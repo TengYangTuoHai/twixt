@@ -740,47 +740,6 @@ pub fn interpolate_native(
     Ok(out)
 }
 
-pub fn warmup(
-    width: i64,
-    height: i64,
-    model_path: &str,
-    precision: &str,
-    gpu: usize,
-    batch: i64,
-) -> Result<(), String> {
-    let device = Device::Cuda(gpu);
-    let dtype = match precision {
-        "half" | "float16" => Kind::Half,
-        "float" | "float32" => Kind::Float,
-        other => return Err(format!("invalid precision {other:?}")),
-    };
-    let pad_h = (64 - height % 64) % 64;
-    let pad_w = (64 - width % 64) % 64;
-    let ph = height + pad_h;
-    let pw = width + pad_w;
-    let mut vs = nn::VarStore::new(device);
-    let model = {
-        let root = vs.root();
-        RifeModel::new(&root, device, ph, pw)
-    };
-    vs.load(model_path)
-        .map_err(|e| format!("loading {model_path}: {e}"))?;
-    if dtype == Kind::Half {
-        vs.set_kind(Kind::Half);
-    }
-    let b = batch.max(1);
-    let img0 = Tensor::zeros([b, 3, ph, pw], (dtype, device));
-    let f0 = Tensor::zeros([b, 4, ph, pw], (dtype, device));
-    let ts = Tensor::from(0.5f64)
-        .to_kind(dtype)
-        .to_device(device)
-        .expand([b, 1, ph, pw], false);
-    let _inference = InferenceGuard(unsafe { ee_inference_begin() });
-    let _ = no_grad(|| model.forward(&img0, &img0, &ts, Some(&f0), Some(&f0)));
-    tch::Cuda::synchronize(gpu as i64);
-    Ok(())
-}
-
 pub struct InterpRunner {
     _vs: nn::VarStore,
     model: RifeModel,
@@ -867,14 +826,22 @@ impl InterpRunner {
         Ok(())
     }
 
-    pub fn run(
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_with_prefix_to<F, K>(
         &self,
+        prefix: Option<&[f32]>,
         input: &[f32],
         frames: i64,
         multiplier: i64,
         batch: i64,
         include_first: bool,
-    ) -> Result<Vec<f32>, String> {
+        keep_timestep: K,
+        mut emit: F,
+    ) -> Result<usize, String>
+    where
+        F: FnMut(&[u8], usize) -> Result<(), String>,
+        K: Fn(usize, usize) -> bool,
+    {
         let expected = (frames * self.args.height * self.args.width * 3) as usize;
         if input.len() != expected {
             return Err(format!(
@@ -883,34 +850,53 @@ impl InterpRunner {
             ));
         }
         let frame_len = (self.args.height * self.args.width * 3) as usize;
+        if prefix.is_some_and(|frame| frame.len() != frame_len) {
+            return Err(format!(
+                "interp prefix has wrong size, expected {frame_len} f32 values"
+            ));
+        }
+        let source_frames = frames as usize + usize::from(prefix.is_some());
+        let frame = |index: usize| -> &[f32] {
+            if let Some(prefix) = prefix {
+                if index == 0 {
+                    return prefix;
+                }
+                let start = (index - 1) * frame_len;
+                return &input[start..start + frame_len];
+            }
+            let start = index * frame_len;
+            &input[start..start + frame_len]
+        };
+        let mut source_rgb = vec![0u8; frame_len];
         if multiplier < 2 {
-            return Ok(if include_first {
-                input.to_vec()
-            } else {
-                input[frame_len..].to_vec()
-            });
+            let first = usize::from(!include_first);
+            for frame_index in first..source_frames {
+                crate::encode::f32_to_rgb24_into(frame(frame_index), &mut source_rgb);
+                emit(&source_rgb, frame_index - first)?;
+            }
+            return Ok(source_frames - first);
         }
         let num_interp = multiplier - 1;
         let batch = batch.clamp(1, num_interp);
-        let total_out = (frames - 1) * multiplier + i64::from(include_first);
+        let total_out = ((source_frames as i64 - 1) * multiplier + i64::from(include_first))
+            .max(i64::from(include_first));
         let t_values: Vec<f32> = (1..multiplier)
             .map(|k| k as f32 / multiplier as f32)
             .collect();
-        let mut out = vec![0f32; total_out as usize * frame_len];
-        let mut out_idx = 0usize;
         if include_first {
-            out[..frame_len].copy_from_slice(&input[..frame_len]);
-            out_idx = 1;
+            crate::encode::f32_to_rgb24_into(frame(0), &mut source_rgb);
+            emit(&source_rgb, 0)?;
         }
+        let mut output_batch = vec![0u8; batch as usize * frame_len];
         let _inference = InferenceGuard(unsafe { ee_inference_begin() });
         let mut prev: Option<Tensor> = None;
         let mut cache: Option<Tensor> = None;
-        for i in 0..frames - 1 {
+        let mut selected = Vec::with_capacity(num_interp as usize);
+        for i in 0..source_frames - 1 {
             let img0 = match prev.take() {
                 Some(frame) => frame,
-                None => prepare_frame(
-                    input,
-                    i,
+                None => prepare_frame_slice(
+                    frame(i),
                     &self.args,
                     self.dtype,
                     self.device,
@@ -918,9 +904,8 @@ impl InterpRunner {
                     self.pw - self.args.width,
                 )?,
             };
-            let img1 = prepare_frame(
-                input,
-                i + 1,
+            let img1 = prepare_frame_slice(
+                frame(i + 1),
                 &self.args,
                 self.dtype,
                 self.device,
@@ -935,16 +920,17 @@ impl InterpRunner {
             let f1 = self.model.extract_features(&img1).contiguous();
             cache = Some(f1.shallow_clone());
 
-            let mut j = 0i64;
-            while j < num_interp {
-                let b = batch.min(num_interp - j);
-                let ts = build_ts(
-                    &t_values[j as usize..(j + b) as usize],
-                    self.dtype,
-                    self.device,
-                    self.ph,
-                    self.pw,
-                );
+            selected.clear();
+            selected.extend((0..num_interp).filter(|&j| keep_timestep(i, j as usize)));
+            let mut selected_pos = 0usize;
+            while selected_pos < selected.len() {
+                let b = batch.min((selected.len() - selected_pos) as i64);
+                let selected_batch = &selected[selected_pos..selected_pos + b as usize];
+                let timestep_values: Vec<f32> = selected_batch
+                    .iter()
+                    .map(|&j| t_values[j as usize])
+                    .collect();
+                let ts = build_ts(&timestep_values, self.dtype, self.device, self.ph, self.pw);
                 let img0b = img0.expand([b, -1, -1, -1], false);
                 let img1b = img1.expand([b, -1, -1, -1], false);
                 let f0b = f0.expand([b, -1, -1, -1], false);
@@ -958,29 +944,27 @@ impl InterpRunner {
                     .narrow(3, 0, self.args.width)
                     .clamp_min(0.0)
                     .clamp_max(1.0)
-                    .to_kind(Kind::Float)
                     .permute([0, 2, 3, 1])
-                    .contiguous();
-                let mut cpu = Tensor::empty(
-                    [b, self.args.height, self.args.width, 3],
-                    (Kind::Float, Device::Cpu),
-                );
-                cpu.copy_(&mids);
+                    .to_kind(Kind::Float)
+                    * 255.0;
+                let mids = mids.clamp(0.0, 255.0).to_kind(Kind::Uint8).contiguous();
                 let count = (b * self.args.height * self.args.width * 3) as usize;
-                cpu.copy_data(
-                    &mut out[out_idx * frame_len..out_idx * frame_len + count],
-                    count,
-                );
-                out_idx += b as usize;
-                j += b;
+                mids.copy_data(&mut output_batch[..count], count);
+                for (frame_index, &j) in selected_batch.iter().enumerate() {
+                    let start = frame_index * frame_len;
+                    let local_index =
+                        usize::from(include_first) + i * multiplier as usize + j as usize;
+                    emit(&output_batch[start..start + frame_len], local_index)?;
+                }
+                selected_pos += b as usize;
             }
-            let src = (i + 1) as usize * frame_len;
-            out[out_idx * frame_len..out_idx * frame_len + frame_len]
-                .copy_from_slice(&input[src..src + frame_len]);
-            out_idx += 1;
+            crate::encode::f32_to_rgb24_into(frame(i + 1), &mut source_rgb);
+            let source_index =
+                usize::from(include_first) + i * multiplier as usize + num_interp as usize;
+            emit(&source_rgb, source_index)?;
         }
         tch::Cuda::synchronize(self.gpu as i64);
-        Ok(out)
+        Ok(total_out as usize)
     }
 }
 
@@ -995,9 +979,34 @@ fn prepare_frame(
 ) -> Result<Tensor, String> {
     let frame_len = (args.height * args.width * 3) as usize;
     let start = index as usize * frame_len;
+    prepare_frame_slice(
+        &input[start..start + frame_len],
+        args,
+        dtype,
+        device,
+        pad_h,
+        pad_w,
+    )
+}
+
+fn prepare_frame_slice(
+    input: &[f32],
+    args: &Args,
+    dtype: Kind,
+    device: Device,
+    pad_h: i64,
+    pad_w: i64,
+) -> Result<Tensor, String> {
+    let frame_len = (args.height * args.width * 3) as usize;
+    if input.len() != frame_len {
+        return Err(format!(
+            "frame has {} f32 values, expected {frame_len}",
+            input.len()
+        ));
+    }
     let frame = unsafe {
         Tensor::from_blob(
-            input[start..].as_ptr() as *const u8,
+            input.as_ptr() as *const u8,
             &[1, args.height, args.width, 3],
             &[args.height * args.width * 3, args.width * 3, 3, 1],
             Kind::Float,

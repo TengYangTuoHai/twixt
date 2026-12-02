@@ -58,10 +58,10 @@ LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PAT
 - post：fused resize + blend，相对原版约 25×。
 - interp：RIFE native/JIT，1080p ×6 相对原版约 2.2–2.4×（阶段峰值）。
 - encode：单次对比输出 MP4 bit-identical；x264 多线程不保证重复运行字节一致。
-- 整链 1080p/120：Python `24.743 s / 8208 MB` → Rust `17.984 s / 2938 MB`
-  （1.38× 更快，2.79× 更省主机内存，3 次中位数）。
-- 10 秒流式：`137.4 s / 3.22 GB`，5→10 秒峰值仅增加约 12 MB。
-- 4K 1 秒：`60.0 s / 6.84 GB`，输出 120 帧。
+- 整链 1080p/120、1 秒：Python `15.265 s / 8216 MB` → Rust
+  `5.826 s / 1669 MB`（2.62× 更快，4.92× 更省主机内存，3 次中位数）。
+- 10 秒流式：Python `148.6 s / 72.3 GB` → Rust `49.2 s / 1.69 GB`。
+- 4K 1 秒：Python `42.89 s / 28.3 GB` → Rust `13.38 s / 2.68 GB`，输出 120 帧。
 
 ## 文档
 

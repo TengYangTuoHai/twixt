@@ -417,37 +417,44 @@ impl UpscaleRunner {
         Ok(())
     }
 
-    pub fn run(
+    pub fn run_rgb24(
         &self,
-        input: &[f32],
+        input: &[u8],
         width: i64,
         height: i64,
         frames: i64,
         per_batch: i64,
-    ) -> Result<(Vec<f32>, i64, i64), String> {
+    ) -> Result<(Vec<u8>, i64, i64), String> {
         let expected = (frames * height * width * 3) as usize;
         if input.len() != expected {
             return Err(format!(
-                "upscale input size mismatch: {} f32 values, expected {expected}",
+                "upscale RGB24 input size mismatch: {} bytes, expected {expected}",
                 input.len()
             ));
         }
         let out_h = height * self.cfg.scale;
         let out_w = width * self.cfg.scale;
         let _inference = InferenceGuard(unsafe { ee_inference_begin() });
-        let input_t = Tensor::from_slice(input)
+        let input_t = (Tensor::from_slice(input)
             .reshape([frames, height, width, 3])
+            .to_device(self.device)
             .permute([0, 3, 1, 2])
-            .to_kind(self.dtype);
-        let mut out = vec![0f32; (frames * out_h * out_w * 3) as usize];
+            .to_kind(Kind::Float)
+            / 255.0)
+            .to_kind(self.dtype)
+            .contiguous();
+        let mut out = vec![0u8; (frames * out_h * out_w * 3) as usize];
         let mut start = 0i64;
         let mut out_off = 0usize;
         let batch_limit = per_batch.max(1);
         while start < frames {
             let batch = (frames - start).min(batch_limit);
-            let sub = input_t.narrow(0, start, batch).to_device(self.device);
+            let sub = input_t.narrow(0, start, batch);
             let y = no_grad(|| self.model.forward(&sub));
-            let y = y.to_kind(Kind::Float).permute([0, 2, 3, 1]).contiguous();
+            let y = (y.to_kind(Kind::Float).permute([0, 2, 3, 1]).contiguous() * 255.0)
+                .clamp(0.0, 255.0)
+                .to_kind(Kind::Uint8)
+                .contiguous();
             let count = (batch * out_h * out_w * 3) as usize;
             y.copy_data(&mut out[out_off..out_off + count], count);
             out_off += count;
@@ -456,32 +463,6 @@ impl UpscaleRunner {
         tch::Cuda::synchronize(self.gpu as i64);
         Ok((out, out_w, out_h))
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn run_frames(
-    input: &[f32],
-    width: i64,
-    height: i64,
-    frames: i64,
-    model_path: &str,
-    per_batch: i64,
-    precision: &str,
-    gpu: usize,
-) -> Result<(Vec<f32>, i64, i64), String> {
-    let runner = UpscaleRunner::new(model_path, precision, gpu)?;
-    runner.run(input, width, height, frames, per_batch)
-}
-
-pub fn warmup(
-    width: i64,
-    height: i64,
-    model_path: &str,
-    precision: &str,
-    gpu: usize,
-) -> Result<(), String> {
-    let runner = UpscaleRunner::new(model_path, precision, gpu)?;
-    runner.warmup(width, height)
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {

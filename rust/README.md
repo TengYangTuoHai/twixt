@@ -202,7 +202,8 @@ python bench/export_rife_script.py --height 1080 --width 1920 \
   主机峰值 RSS 3803 → 3679 MB；本次单次对比 MP4 **bit-identical**
   （x264 多线程重复运行不保证字节一致）。
 - 瓶颈是 libx264，不是 Rust 转换；两边几乎全部时间都在编码器内。
-- 可选 `--audio-source`：先编码 silent MP4，再复制视频流并封装 AAC 音频。
+- 可选 `--audio-source`：视频编码与 AAC 音频封装在同一 ffmpeg 进程内完成，
+  不再生成 silent 临时文件或复制整段视频流。
 - 完整数据见 `docs/rust-encode-stage.md`。
 
 ## chain（整链）
@@ -224,7 +225,14 @@ LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PAT
 - 1080p/120、24 帧输入：Python 24.743 s / 8208 MB → Rust 17.984 s / 2938 MB
   （1.38× 更快，主机峰值 RSS 2.79× 更低，默认 chunk=8、带音频；3 次中位数）。
 - 输出 120 帧；与 Python 解码后视频 PSNR 约 50.7 dB（Lanczos/fp16/x264 差异）。
-- resample 只生成帧索引，encode 直接按索引取帧，避免再复制 3.3 GB。
+- decode、upscale 和 post 内部使用 RGB24；模型输入在 GPU 上归一化，不再把整片
+  原始视频物化成 f32。
+- interp 按 batch 将结果直接转成 u8，通过 2 帧有界队列交给独立编码线程；resample
+  只发送最终需要的帧，不再物化整个 chunk 的 f32 插值结果。
+- 当 `target-fps / source-fps` 不是整数时，只计算最终重采样会选中的 RIFE 时间步。
+- chunk 边界复用上一块最后一帧的 post 结果，不再重复执行该帧的 upscale/post。
+- `--decode-threads 2` 是默认值，`0` 恢复 FFmpeg 自动线程。
+- `--warmup` 创建的模型实例会直接用于正式运行，不再重复加载。
 - 默认对 >32 帧素材启用流式 decode：5 秒 `73.1 s / 3.20 GB`，
   10 秒 `137.4 s / 3.22 GB`；短素材自动走 retain-chunk，`--no-stream-decode` 可强制关闭。
 - 4K（1 秒 / 120 fps / chunk=8）：`60.0 s / 6.84 GB`，120 帧。

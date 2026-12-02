@@ -13,15 +13,18 @@ decode → RealESRGAN x2 upscale → fused resize/blend post
 
 入口：`rust/src/pipeline.rs`。
 
-- decode：`decode::decode()`，retain 模式拿到 f32 BHWC；
-- upscale：`upscale::run_frames()`，默认 `per_batch=1`、fp16；
-- post：`post::post_frames()`，把 original 和 enhanced 各自 resize 到目标尺寸后融合，
+- decode：流式/retain 内部帧统一为 RGB24，只有独立单阶段兼容接口保留 f32；
+- upscale：`run_rgb24()` 先传 u8 到 GPU，再执行归一化和 fp16 转换，默认 `per_batch=1`；
+- post：`post_rgb24_frames()`，把 original 和 enhanced 各自 resize 到目标尺寸后融合，
   不物化两份中间 resize 结果；
-- interp：`interp::interpolate_native()`，RIFE native，×6，默认 `interp_batch=3`；
+- interp：`InterpRunner::run_with_prefix_to()`，RIFE native，×6，默认 `interp_batch=3`；
+  batch 结果在 GPU 上转 u8 后立即回传；
 - resample：只生成帧索引，不复制整段视频；
-- encode：`encode::encode_frames_indexed()` 按索引直接喂 ffmpeg/libx264。
+- RIFE 只对最终 resample 会选中的时间步执行前向，目标帧率低于插值帧率时跳过无效计算；
+- encode：`AsyncEncoder` 使用 2 帧有界队列，在独立线程中把 RGB24 写入 ffmpeg/libx264。
 
-整链没有临时 raw f32 文件；post 之后立即释放 original/enhanced，interp 输出直接进入 encode。
+整链没有临时 raw f32 文件；interp 输出不再整块物化，编码从第一个插值 batch 开始运行。
+chunk 间复用上一块最后一帧的 post 结果，音频与视频在一次 ffmpeg 调用中完成封装。
 
 ## 2. 性能
 
@@ -53,7 +56,8 @@ decode → RealESRGAN x2 upscale → fused resize/blend post
   但 warmup 在计时外，所以这里的 1.38× 是偏保守的。
 - Rust 的 post 融合是整链最大收益：Python 的 PIL Lanczos + blend 合计约 11.1 s，
   Rust 只有约 0.39 s。
-- 默认按 8 个源帧分块；块间保留 1 帧重叠，RIFE 输出不会重复或丢帧。
+- 历史结果按旧实现采集。默认按 8 个源帧分块；当前实现缓存块边界 post 帧，
+  不再重新 upscale/post 边界帧，RIFE 输出不会重复或丢帧。
   1 秒素材跨负载跑多次为 14.2–19.3 s；最近 3 次为 17.7–18.5 s，
   中位数 18.0 s，峰值稳定在约 2.94 GB。
 - 5 秒素材：全物化 `73.759 s / 20814.8 MB`；chunk=24 `77.102 s / 7282.4 MB`；
@@ -82,6 +86,59 @@ interp 25.676 / resample 0.000 / encode 25.877
   `--no-stream-decode` 强制关闭流式 decode。
 - 流式路径需要已知总帧数（probe 的 `nb_frames` 或 `--limit-frames`）；两者都没有时
   会回退到 retain-chunk。
+
+### 2026-12-02 优化复测
+
+当前实现改用 RGB24 内部帧、GPU 端 u8 输出、按需 RIFE 时间步、chunk 边界复用和
+异步 x264 写入。下表在同一台 RTX 6000D、同一容器内，用新旧二进制对照：
+
+| 场景 | 旧版 | 当前 | 加速 | 旧峰值 RSS | 当前峰值 RSS | 输出 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1080p / 120，24 帧，3 次中位数 | 15.204 s | **5.826 s** | **2.61×** | 2941 MB | **1669 MB** | 120 帧 |
+| 1080p / 120，241 帧 | 141.502 s | **49.232 s** | **2.87×** | 3247 MB | **1693 MB** | 1205 帧 |
+| 4K / 120，24 帧 | 39.467 s | **13.375 s** | **2.95×** | 6842 MB | **2677 MB** | 120 帧 |
+| 1080p / 60，24 帧 | 10.798 s | **5.349 s** | **2.02×** | 2443 MB | **1675 MB** | 60 帧 |
+
+新旧输出解码后 PSNR 分别为 50.85–50.99 / 49.43 / 53.10 / 51.26 dB。
+同一新版重复运行之间约 50.97 dB，差异与 x264 多线程调度相当。
+1 秒场景为旧/新交替 3 轮取中位数，其余场景为单轮对照。
+
+本次归档：
+
+- `docs/results/chain-stage/optimized_1s.json`
+- `docs/results/chain-stage/optimized_10s.json`
+- `docs/results/chain-stage/optimized_4k.json`
+- `docs/results/chain-stage/optimized_60fps.json`
+- `docs/results/chain-stage/baseline_1s_rerun.json`
+- `docs/results/chain-stage/baseline_10s_rerun.json`
+- `docs/results/chain-stage/baseline_4k_rerun.json`
+- `docs/results/chain-stage/baseline_60fps_rerun.json`
+- `docs/results/chain-stage/optimized_compare.txt`
+
+### 与 Python 原版对比
+
+使用同一容器、同一原始 Python 参考脚本 `bench/bench_enhance.py`、相同输入、
+`per_batch=1`、fp16、CRF 16 和音频输出重新测量：
+
+| 场景 | Python | 当前 Rust | 加速 | Python RSS | Rust RSS | 内存降低 | PSNR | SSIM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1080p / 120，1 秒，3 次中位数 | 15.265 s | **5.826 s** | **2.62×** | 8216 MB | **1669 MB** | **4.92×** | 50.69 dB | 0.9947 |
+| 1080p / 120，10 秒 | 148.621 s | **49.232 s** | **3.02×** | 72278 MB | **1693 MB** | **42.69×** | 49.15 dB | 0.9939 |
+| 4K / 120，1 秒 | 42.889 s | **13.375 s** | **3.21×** | 28318 MB | **2677 MB** | **10.58×** | 52.90 dB | 0.9964 |
+| 1080p / 60，1 秒 | 12.680 s | **5.349 s** | **2.37×** | 5150 MB | **1675 MB** | **3.08×** | 51.09 dB | 0.9950 |
+
+Python 和 Rust 的模型加载/warmup 都在总耗时外。Python 单次运行统计进程 RSS；
+Rust 同为进程 RSS，但内部改为逐 batch/逐帧流式，峰值不再随全片长度线性物化。
+PSNR 为 Python 输出与当前 Rust 输出解码后的整段比较。
+Python 对旧 Rust 与 Python 对当前 Rust 的 PSNR 差异不超过 0.04 dB，说明本轮优化
+没有引入可测的质量回退；剩余差异来自原有 Lanczos、fp16 和 x264 路径。
+
+Python 原始 JSON：
+
+- `docs/results/chain-stage/python_1s_rerun.json`
+- `docs/results/chain-stage/python_10s_rerun.json`
+- `docs/results/chain-stage/python_4k_rerun.json`
+- `docs/results/chain-stage/python_60fps_rerun.json`
 
 ## 3. 正确性
 

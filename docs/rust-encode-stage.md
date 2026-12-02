@@ -16,7 +16,10 @@
   `-color_range pc -colorspace rgb -color_primaries bt709 -color_trc iec61966-2-1`
   输入，`-vf scale=out_color_matrix=bt709`，`-color_range tv -colorspace bt709`
   输出；
-- 可选 `--audio-source`：先写 silent MP4，再 `-c:v copy -c:a aac -shortest` 封装音频；
+- 可选 `--audio-source`：作为第二个输入直接与视频一起编码和封装，不再生成
+  silent MP4，也不再复制整段视频流；
+- 整链使用 `AsyncEncoder`：独立编码线程通过 2 帧有界队列消费 RGB24，
+  与上一阶段的 GPU 计算重叠；
 - stderr 用独立线程收集，避免 ffmpeg 管道死锁；
 - 计时包含 ffmpeg 启动、f32→u8 转换、pipe 写入和编码完成。
 

@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{BufWriter, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::Instant;
 
@@ -176,11 +177,7 @@ pub struct StreamEncoder {
     child: Option<Child>,
     writer: Option<BufWriter<ChildStdin>>,
     stderr_thread: Option<thread::JoinHandle<Vec<u8>>>,
-    silent: String,
-    output: String,
-    audio_source: Option<String>,
     ffmpeg: String,
-    rgb: Vec<u8>,
     frame_len: usize,
 }
 
@@ -195,59 +192,7 @@ impl StreamEncoder {
         audio_source: Option<&str>,
         ffmpeg: &str,
     ) -> Result<Self, String> {
-        let silent = if audio_source.is_some() {
-            format!("{output}.silent.mp4")
-        } else {
-            output.to_string()
-        };
-        let size = format!("{width}x{height}");
-        let fps = format!("{fps}");
-        let crf = crf.to_string();
-        let mut child = Command::new(ffmpeg)
-            .args([
-                "-v",
-                "error",
-                "-y",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-color_range",
-                "pc",
-                "-colorspace",
-                "rgb",
-                "-color_primaries",
-                "bt709",
-                "-color_trc",
-                "iec61966-2-1",
-                "-s",
-                &size,
-                "-r",
-                &fps,
-                "-i",
-                "-",
-                "-c:v",
-                "libx264",
-                "-pix_fmt",
-                "yuv420p",
-                "-crf",
-                &crf,
-                "-vf",
-                "scale=out_color_matrix=bt709",
-                "-color_range",
-                "tv",
-                "-colorspace",
-                "bt709",
-                "-color_primaries",
-                "bt709",
-                "-color_trc",
-                "bt709",
-                &silent,
-            ])
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("spawn {ffmpeg}: {e}"))?;
+        let mut child = spawn_video_encoder(width, height, fps, crf, output, audio_source, ffmpeg)?;
         let stderr = child
             .stderr
             .take()
@@ -267,30 +212,23 @@ impl StreamEncoder {
             child: Some(child),
             writer: Some(BufWriter::with_capacity(8 * 1024 * 1024, stdin)),
             stderr_thread: Some(stderr_thread),
-            silent,
-            output: output.to_string(),
-            audio_source: audio_source.map(str::to_string),
             ffmpeg: ffmpeg.to_string(),
-            rgb: vec![0u8; frame_len],
             frame_len,
         })
     }
 
-    pub fn write_frame(&mut self, frame: &[f32]) -> Result<(), String> {
+    pub fn write_rgb24(&mut self, frame: &[u8]) -> Result<(), String> {
         if frame.len() != self.frame_len {
             return Err(format!(
-                "frame has {} values, expected {}",
+                "RGB24 frame has {} bytes, expected {}",
                 frame.len(),
                 self.frame_len
             ));
         }
-        for (dst, &value) in self.rgb.iter_mut().zip(frame) {
-            *dst = (value * 255.0).clamp(0.0, 255.0) as u8;
-        }
         self.writer
             .as_mut()
             .ok_or_else(|| "encoder already finished".to_string())?
-            .write_all(&self.rgb)
+            .write_all(frame)
             .map_err(|e| format!("ffmpeg pipe write failed: {e}"))
     }
 
@@ -313,35 +251,122 @@ impl StreamEncoder {
                 String::from_utf8_lossy(&stderr)
             ));
         }
-        if let Some(audio) = self.audio_source.as_deref() {
-            let status = Command::new(&self.ffmpeg)
-                .args([
-                    "-v",
-                    "error",
-                    "-y",
-                    "-i",
-                    &self.silent,
-                    "-i",
-                    audio,
-                    "-map",
-                    "0:v:0",
-                    "-map",
-                    "1:a:0?",
-                    "-c:v",
-                    "copy",
-                    "-c:a",
-                    "aac",
-                    "-shortest",
-                    &self.output,
-                ])
-                .status()
-                .map_err(|e| format!("spawn {} mux: {e}", self.ffmpeg))?;
-            let _ = fs::remove_file(&self.silent);
-            if !status.success() {
-                return Err(format!("ffmpeg mux failed ({status})"));
-            }
-        }
         Ok(())
+    }
+}
+
+enum EncoderMessage {
+    Frame(Vec<u8>),
+    Finish,
+    Abort,
+}
+
+pub struct AsyncEncoder {
+    tx: Option<SyncSender<EncoderMessage>>,
+    free_rx: Receiver<Vec<u8>>,
+    handle: Option<thread::JoinHandle<Result<(), String>>>,
+    frame_len: usize,
+}
+
+impl AsyncEncoder {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        width: i64,
+        height: i64,
+        fps: f64,
+        crf: i64,
+        output: &str,
+        audio_source: Option<&str>,
+        ffmpeg: &str,
+        queue_depth: usize,
+    ) -> Result<Self, String> {
+        let encoder = StreamEncoder::new(width, height, fps, crf, output, audio_source, ffmpeg)?;
+        let frame_len = (width * height * 3) as usize;
+        let queue_depth = queue_depth.max(1);
+        let (tx, rx) = mpsc::sync_channel(queue_depth);
+        let (free_tx, free_rx) = mpsc::channel();
+        for _ in 0..queue_depth {
+            free_tx
+                .send(vec![0u8; frame_len])
+                .map_err(|_| "initialize encoder buffer pool failed".to_string())?;
+        }
+        let handle = thread::spawn(move || {
+            let mut encoder = encoder;
+            while let Ok(message) = rx.recv() {
+                match message {
+                    EncoderMessage::Frame(frame) => {
+                        encoder.write_rgb24(&frame)?;
+                        let _ = free_tx.send(frame);
+                    }
+                    EncoderMessage::Finish => return encoder.finish(),
+                    EncoderMessage::Abort => {
+                        return Err("encoding cancelled".to_string());
+                    }
+                }
+            }
+            Err("encoder channel closed before finish".to_string())
+        });
+        Ok(Self {
+            tx: Some(tx),
+            free_rx,
+            handle: Some(handle),
+            frame_len,
+        })
+    }
+
+    pub fn write_rgb24_frame(&mut self, frame: &[u8]) -> Result<(), String> {
+        if frame.len() != self.frame_len {
+            return Err(format!(
+                "RGB24 frame has {} bytes, expected {}",
+                frame.len(),
+                self.frame_len
+            ));
+        }
+        self.write_with(|dst| dst.copy_from_slice(frame))
+    }
+
+    fn write_with(&mut self, fill: impl FnOnce(&mut [u8])) -> Result<(), String> {
+        let mut frame = match self.free_rx.try_recv() {
+            Ok(frame) => frame,
+            Err(_) => vec![0u8; self.frame_len],
+        };
+        fill(&mut frame);
+        self.tx
+            .as_ref()
+            .ok_or_else(|| "encoder already finished".to_string())?
+            .send(EncoderMessage::Frame(frame))
+            .map_err(|_| "encoder worker stopped unexpectedly".to_string())
+    }
+
+    pub fn finish(mut self) -> Result<(), String> {
+        self.tx
+            .take()
+            .ok_or_else(|| "encoder already finished".to_string())?
+            .send(EncoderMessage::Finish)
+            .map_err(|_| "encoder worker stopped unexpectedly".to_string())?;
+        self.handle
+            .take()
+            .ok_or_else(|| "encoder worker missing".to_string())?
+            .join()
+            .map_err(|_| "encoder worker panicked".to_string())?
+    }
+}
+
+impl Drop for AsyncEncoder {
+    fn drop(&mut self) {
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.try_send(EncoderMessage::Abort);
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+pub(crate) fn f32_to_rgb24_into(frame: &[f32], rgb: &mut [u8]) {
+    debug_assert_eq!(frame.len(), rgb.len());
+    for (dst, &value) in rgb.iter_mut().zip(frame) {
+        *dst = (value * 255.0).clamp(0.0, 255.0) as u8;
     }
 }
 
@@ -360,60 +385,15 @@ fn encode_once(
     frame_len: usize,
     indices: Option<&[usize]>,
 ) -> Result<(), String> {
-    let mut silent = args.output.clone();
-    let has_audio = args.audio_source.is_some();
-    if has_audio {
-        silent = format!("{}.silent.mp4", args.output);
-    }
-
-    let size = format!("{}x{}", args.width, args.height);
-    let fps = format!("{}", args.fps);
-    let crf = args.crf.to_string();
-    let mut child = Command::new(&args.ffmpeg)
-        .args([
-            "-v",
-            "error",
-            "-y",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-color_range",
-            "pc",
-            "-colorspace",
-            "rgb",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "iec61966-2-1",
-            "-s",
-            &size,
-            "-r",
-            &fps,
-            "-i",
-            "-",
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            &crf,
-            "-vf",
-            "scale=out_color_matrix=bt709",
-            "-color_range",
-            "tv",
-            "-colorspace",
-            "bt709",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "bt709",
-            &silent,
-        ])
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("spawn {}: {e}", args.ffmpeg))?;
+    let mut child = spawn_video_encoder(
+        args.width,
+        args.height,
+        args.fps,
+        args.crf,
+        &args.output,
+        args.audio_source.as_deref(),
+        &args.ffmpeg,
+    )?;
 
     let stderr = child
         .stderr
@@ -472,35 +452,78 @@ fn encode_once(
         ));
     }
 
-    if let Some(audio) = args.audio_source.as_deref() {
-        let status = Command::new(&args.ffmpeg)
-            .args([
-                "-v",
-                "error",
-                "-y",
-                "-i",
-                &silent,
-                "-i",
-                audio,
-                "-map",
-                "0:v:0",
-                "-map",
-                "1:a:0?",
-                "-c:v",
-                "copy",
-                "-c:a",
-                "aac",
-                "-shortest",
-                &args.output,
-            ])
-            .status()
-            .map_err(|e| format!("spawn {} mux: {e}", args.ffmpeg))?;
-        let _ = fs::remove_file(&silent);
-        if !status.success() {
-            return Err(format!("ffmpeg mux failed ({status})"));
-        }
-    }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_video_encoder(
+    width: i64,
+    height: i64,
+    fps: f64,
+    crf: i64,
+    output: &str,
+    audio_source: Option<&str>,
+    ffmpeg: &str,
+) -> Result<Child, String> {
+    let size = format!("{width}x{height}");
+    let fps = fps.to_string();
+    let crf = crf.to_string();
+    let mut command = Command::new(ffmpeg);
+    command.args([
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-color_range",
+        "pc",
+        "-colorspace",
+        "rgb",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "iec61966-2-1",
+        "-s",
+        &size,
+        "-r",
+        &fps,
+        "-i",
+        "-",
+    ]);
+    if let Some(audio) = audio_source {
+        command.arg("-i").arg(audio);
+    }
+    command.args([
+        "-map",
+        "0:v:0",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-crf",
+        &crf,
+        "-vf",
+        "scale=out_color_matrix=bt709",
+        "-color_range",
+        "tv",
+        "-colorspace",
+        "bt709",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+    ]);
+    if audio_source.is_some() {
+        command.args(["-map", "1:a:0?", "-c:a", "aac", "-shortest"]);
+    }
+    command
+        .arg(output)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("spawn {ffmpeg}: {e}"))
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -646,4 +669,40 @@ fn json_string(value: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn f32_to_rgb24_truncates_and_clamps() {
+        let frame = [-1.0, 0.0, 0.5, 1.0, 2.0, 0.25];
+        let mut rgb = [0u8; 6];
+        f32_to_rgb24_into(&frame, &mut rgb);
+        assert_eq!(rgb, [0, 0, 127, 255, 255, 63]);
+    }
+
+    #[test]
+    fn async_encoder_finishes_in_frame_order() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let output = std::env::temp_dir().join(format!(
+            "enhance-engine-async-encoder-{}-{nonce}.mp4",
+            std::process::id()
+        ));
+        let output_text = output.to_string_lossy().into_owned();
+        let mut encoder =
+            AsyncEncoder::new(8, 8, 4.0, 16, &output_text, None, "ffmpeg", 2).unwrap();
+        for value in [0u8, 64, 128, 255] {
+            encoder.write_rgb24_frame(&[value; 8 * 8 * 3]).unwrap();
+        }
+        encoder.finish().unwrap();
+        let bytes = fs::metadata(&output).unwrap().len();
+        let _ = fs::remove_file(output);
+        assert!(bytes > 0);
+    }
 }

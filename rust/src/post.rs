@@ -463,6 +463,106 @@ pub fn post_frames(
     Ok(out)
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn post_rgb24_frames(
+    original: &[u8],
+    enhanced: &[u8],
+    frames: usize,
+    src_w: usize,
+    src_h: usize,
+    enh_w: usize,
+    enh_h: usize,
+    dst_w: usize,
+    dst_h: usize,
+    factor: f32,
+    workers: usize,
+) -> Result<Vec<f32>, String> {
+    let src_len = src_w * src_h * 3;
+    let enh_src_len = enh_w * enh_h * 3;
+    let out_len = dst_w * dst_h * 3;
+    let expected_src = frames
+        .checked_mul(src_len)
+        .ok_or_else(|| "RGB24 source size overflow".to_string())?;
+    let expected_enh = frames
+        .checked_mul(enh_src_len)
+        .ok_or_else(|| "RGB24 enhanced size overflow".to_string())?;
+    if original.len() != expected_src {
+        return Err(format!(
+            "RGB24 source has {} bytes, expected {expected_src}",
+            original.len()
+        ));
+    }
+    if enhanced.len() != expected_enh {
+        return Err(format!(
+            "RGB24 enhanced has {} bytes, expected {expected_enh}",
+            enhanced.len()
+        ));
+    }
+    let mut out = vec![0f32; frames * out_len];
+    let workers = workers.max(1).min(frames);
+    let base = frames / workers;
+    let extra = frames % workers;
+    let mut start = 0usize;
+    let mut out_rest = out.as_mut_slice();
+    thread::scope(|scope| {
+        for worker in 0..workers {
+            let count = base + usize::from(worker < extra);
+            if count == 0 {
+                continue;
+            }
+            let (out_chunk, rest) = out_rest.split_at_mut(count * out_len);
+            out_rest = rest;
+            let src_start = start * src_len;
+            let src_chunk = &original[src_start..src_start + count * src_len];
+            let enh_start = start * enh_src_len;
+            let enh_chunk = &enhanced[enh_start..enh_start + count * enh_src_len];
+            scope.spawn(move || {
+                let mut resizer = Resizer::new();
+                let options = resize_options();
+                let mut src_u8 = vec![0u8; src_len];
+                let mut enh_u8 = vec![0u8; enh_src_len];
+                let mut dst_src_u8 = vec![0u8; out_len];
+                let mut dst_enh_u8 = vec![0u8; out_len];
+                for frame in 0..count {
+                    let src = &src_chunk[frame * src_len..(frame + 1) * src_len];
+                    let enh = &enh_chunk[frame * enh_src_len..(frame + 1) * enh_src_len];
+                    src_u8.copy_from_slice(src);
+                    enh_u8.copy_from_slice(enh);
+                    resize_u8(
+                        &mut resizer,
+                        &options,
+                        &mut src_u8,
+                        &mut dst_src_u8,
+                        src_w,
+                        src_h,
+                        dst_w,
+                        dst_h,
+                    );
+                    resize_u8(
+                        &mut resizer,
+                        &options,
+                        &mut enh_u8,
+                        &mut dst_enh_u8,
+                        enh_w,
+                        enh_h,
+                        dst_w,
+                        dst_h,
+                    );
+                    let dst = &mut out_chunk[frame * out_len..(frame + 1) * out_len];
+                    for ((dst, &orig), &enh) in
+                        dst.iter_mut().zip(dst_src_u8.iter()).zip(dst_enh_u8.iter())
+                    {
+                        *dst = (LUT[orig as usize] * (1.0 - factor) + LUT[enh as usize] * factor)
+                            .clamp(0.0, 1.0);
+                    }
+                }
+            });
+            start += count;
+        }
+    });
+    Ok(out)
+}
+
 fn resize_options() -> ResizeOptions {
     ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3))
 }
@@ -853,4 +953,63 @@ fn json_string(value: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rgb24_post_matches_f32_post() {
+        let src_w = 4;
+        let src_h = 4;
+        let enh_w = 8;
+        let enh_h = 8;
+        let dst_w = 6;
+        let dst_h = 6;
+        let original_f32: Vec<f32> = (0..src_w * src_h * 3)
+            .map(|index| (index % 255) as f32 / 255.0)
+            .collect();
+        let enhanced_f32: Vec<f32> = (0..enh_w * enh_h * 3)
+            .map(|index| ((index * 7) % 255) as f32 / 255.0)
+            .collect();
+        let original_u8: Vec<u8> = original_f32
+            .iter()
+            .map(|value| (value * 255.0) as u8)
+            .collect();
+        let enhanced_u8: Vec<u8> = enhanced_f32
+            .iter()
+            .map(|value| (value * 255.0) as u8)
+            .collect();
+
+        let from_f32 = post_frames(
+            &original_f32,
+            &enhanced_f32,
+            1,
+            src_w,
+            src_h,
+            enh_w,
+            enh_h,
+            dst_w,
+            dst_h,
+            0.5,
+            2,
+        )
+        .unwrap();
+        let from_u8 = post_rgb24_frames(
+            &original_u8,
+            &enhanced_u8,
+            1,
+            src_w,
+            src_h,
+            enh_w,
+            enh_h,
+            dst_w,
+            dst_h,
+            0.5,
+            2,
+        )
+        .unwrap();
+        assert_eq!(from_f32, from_u8);
+    }
 }

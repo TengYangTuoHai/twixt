@@ -133,19 +133,41 @@ fn parse_rate(value: &str) -> Option<f64> {
 }
 
 pub fn decode(opts: &DecodeOptions<'_>) -> Result<DecodeResult, String> {
-    decode_impl::<fn(&[f32]) -> Result<(), String>>(opts, None)
+    decode_impl::<fn(&[u8]) -> Result<(), String>>(opts, None)
 }
 
-pub fn decode_stream<F>(opts: &DecodeOptions<'_>, sink: F) -> Result<DecodeResult, String>
+pub fn decode_stream_rgb24<F>(opts: &DecodeOptions<'_>, sink: F) -> Result<DecodeResult, String>
 where
-    F: FnMut(&[f32]) -> Result<(), String>,
+    F: FnMut(&[u8]) -> Result<(), String>,
 {
     decode_impl(opts, Some(sink))
 }
 
-fn decode_impl<F>(opts: &DecodeOptions<'_>, mut sink: Option<F>) -> Result<DecodeResult, String>
+pub fn decode_retain_rgb24(opts: &DecodeOptions<'_>) -> Result<(DecodeResult, Vec<u8>), String> {
+    let frame_bytes = opts
+        .width
+        .checked_mul(opts.height)
+        .and_then(|value| value.checked_mul(3))
+        .ok_or_else(|| "frame size overflow".to_string())?;
+    let frames = if opts.limit_frames > 0 {
+        opts.limit_frames
+    } else {
+        opts.expected_frames.unwrap_or(0)
+    };
+    let mut data = Vec::with_capacity(frame_bytes.saturating_mul(frames));
+    let result = decode_stream_rgb24(opts, |frame| {
+        data.extend_from_slice(frame);
+        Ok(())
+    })?;
+    Ok((result, data))
+}
+
+fn decode_impl<R>(
+    opts: &DecodeOptions<'_>,
+    mut rgb24_sink: Option<R>,
+) -> Result<DecodeResult, String>
 where
-    F: FnMut(&[f32]) -> Result<(), String>,
+    R: FnMut(&[u8]) -> Result<(), String>,
 {
     let frame_bytes = opts
         .width
@@ -167,14 +189,14 @@ where
 
     let mut stdout = child.stdout.take().ok_or("ffmpeg stdout unavailable")?;
     grow_pipe(stdout.as_raw_fd(), 1024 * 1024);
-    let use_stream_buf = opts.mode == Mode::Stream || sink.is_some();
+    let use_stream_buf = opts.mode == Mode::Stream && rgb24_sink.is_none();
     let mut stream_buf = if use_stream_buf {
         Some(vec![0f32; frame_bytes])
     } else {
         None
     };
 
-    let retain = opts.mode == Mode::Retain && sink.is_none();
+    let retain = opts.mode == Mode::Retain && rgb24_sink.is_none();
     let capacity = estimate_capacity(opts);
     let mut frames = Vec::with_capacity(if retain { capacity } else { 0 });
     let mut frame_count = 0usize;
@@ -234,7 +256,15 @@ where
         match work {
             Work::Frame(buf, n) => {
                 let convert_started = Instant::now();
-                if retain {
+                if let Some(callback) = rgb24_sink.as_mut() {
+                    if opts.hash {
+                        hash.update_bytes(&buf[..n]);
+                    }
+                    if let Err(err) = callback(&buf[..n]) {
+                        read_error = Some(err);
+                        break;
+                    }
+                } else if retain {
                     let base = frames.len();
                     frames.resize(base + n, 0.0);
                     convert(&mut frames[base..], &buf[..n], opts.workers);
@@ -242,12 +272,6 @@ where
                     convert(dst, &buf[..n], opts.workers);
                     if opts.hash {
                         hash.update_f32(dst);
-                    }
-                    if let Some(callback) = sink.as_mut() {
-                        if let Err(err) = callback(dst) {
-                            read_error = Some(err);
-                            break;
-                        }
                     }
                 }
                 convert_seconds += convert_started.elapsed().as_secs_f64();
@@ -444,4 +468,65 @@ fn hash_f32(values: &[f32]) -> u64 {
     let mut hash = Fnv1a::new();
     hash.update_bytes(bytes);
     hash.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn rgb24_stream_emits_complete_frames() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let input = std::env::temp_dir().join(format!(
+            "enhance-engine-rgb24-stream-{}-{nonce}.mp4",
+            std::process::id()
+        ));
+        let status = Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=16x16:rate=3:duration=1",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let options = DecodeOptions {
+            ffmpeg: "ffmpeg",
+            input: input.to_str().unwrap(),
+            width: 16,
+            height: 16,
+            expected_frames: Some(3),
+            limit_frames: 0,
+            threads: Some(1),
+            workers: 1,
+            mode: Mode::Stream,
+            hash: false,
+        };
+        let mut frame_lengths = Vec::new();
+        let result = decode_stream_rgb24(&options, |frame| {
+            frame_lengths.push(frame.len());
+            Ok(())
+        })
+        .unwrap();
+        let (retained, data) = decode_retain_rgb24(&options).unwrap();
+        let _ = fs::remove_file(input);
+        assert_eq!(result.frames, 3);
+        assert_eq!(retained.frames, 3);
+        assert_eq!(frame_lengths, vec![16 * 16 * 3; 3]);
+        assert_eq!(data.len(), 3 * 16 * 16 * 3);
+    }
 }
