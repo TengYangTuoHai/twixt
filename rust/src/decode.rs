@@ -60,7 +60,19 @@ pub struct DecodeResult {
 }
 
 pub fn probe(ffprobe: &str, input: &str) -> Result<VideoInfo, String> {
-    let output = Command::new(ffprobe)
+    probe_input(&mut Command::new(ffprobe), input)
+}
+
+#[cfg(feature = "server")]
+pub fn probe_uploaded_mp4(input: &str) -> Result<VideoInfo, String> {
+    // Let FFmpeg detect the container, but only allow a self-contained MOV/MP4 input.
+    let mut command = Command::new("ffprobe");
+    command.args(["-format_whitelist", "mov", "-protocol_whitelist", "file"]);
+    probe_input(&mut command, input)
+}
+
+fn probe_input(command: &mut Command, input: &str) -> Result<VideoInfo, String> {
+    let output = command
         .args([
             "-v",
             "error",

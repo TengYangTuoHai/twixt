@@ -9,6 +9,8 @@ mod metrics;
 mod pipeline;
 #[cfg(feature = "resize")]
 mod post;
+#[cfg(feature = "server")]
+mod server;
 #[cfg(feature = "upscale")]
 mod upscale;
 
@@ -19,8 +21,9 @@ use std::time::Instant;
 
 use decode::{DecodeOptions, Mode};
 
-const USAGE: &str = "\
-enhance-engine 0.1.0
+const VERSION: &str = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
+const USAGE: &str = concat!(
+    env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"), "
 
 Usage:
   enhance-engine decode --input FILE [options]
@@ -31,6 +34,7 @@ Usage:
   enhance-engine interp --input-f32 FILE --width W --height H --frames N --multiplier M (--model WEIGHTS.pt | --jit MODULE.pt) [options]
   enhance-engine encode --input-f32 FILE --width W --height H --frames N --fps FPS --output OUT.mp4 [options]
   enhance-engine chain --input VIDEO --output OUT.mp4 --width W --height H --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt [options]
+  enhance-engine serve --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt [--bind 127.0.0.1:8080] [--gpu 0]
 
 Options:
   --input, -i FILE       input video
@@ -45,7 +49,7 @@ Options:
   --label STR            label in the report
   --ffmpeg PATH          ffmpeg binary (default: ffmpeg)
   --ffprobe PATH         ffprobe binary (default: ffprobe)
-";
+");
 
 #[derive(Debug)]
 struct Args {
@@ -84,6 +88,10 @@ struct RunReport {
 fn main() {
     let argv: Vec<String> = env::args().skip(1).collect();
     let result = match argv.first().map(String::as_str) {
+        Some("--version" | "-V") => {
+            println!("{VERSION}");
+            Ok(())
+        }
         Some("decode") => run_decode(&argv[1..]),
         Some("upscale") => run_upscale(&argv[1..]),
         Some("resize") => run_resize(&argv[1..]),
@@ -92,6 +100,10 @@ fn main() {
         Some("interp") => run_interp(&argv[1..]),
         Some("encode") => encode::run_cli(&argv[1..]),
         Some("chain") => run_chain(&argv[1..]),
+        #[cfg(feature = "server")]
+        Some("serve") => server::run_cli(&argv[1..]),
+        #[cfg(not(feature = "server"))]
+        Some("serve") => Err("HTTP server requires a build with --features server".into()),
         Some("-h" | "--help" | "help") => {
             print!("{USAGE}");
             Ok(())

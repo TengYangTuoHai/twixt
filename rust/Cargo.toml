@@ -1,6 +1,6 @@
 [package]
 name = "enhance-engine"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Rust inference engine for the video enhance pipeline"
 build = "build.rs"
@@ -13,11 +13,17 @@ path = "src/main.rs"
 default = []
 upscale = ["dep:tch"]
 resize = ["dep:fast_image_resize"]
+server = ["upscale", "resize", "dep:axum", "dep:futures-util", "dep:serde", "dep:tokio", "dep:tokio-util"]
 
 [dependencies]
 tempfile = "3.19"
 tch = { version = "0.26.0", optional = true, default-features = false }
 fast_image_resize = { version = "6.2.0", optional = true }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"], optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "sync", "time"], optional = true }
+tokio-util = { version = "0.7", features = ["io"], optional = true }
 
 [build-dependencies]
 cc = "1"
