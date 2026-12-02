@@ -835,12 +835,12 @@ impl InterpRunner {
         multiplier: i64,
         batch: i64,
         include_first: bool,
-        keep_timestep: K,
+        keep_frame: K,
         mut emit: F,
     ) -> Result<usize, String>
     where
         F: FnMut(&[u8], usize) -> Result<(), String>,
-        K: Fn(usize, usize) -> bool,
+        K: Fn(usize) -> bool,
     {
         let expected = (frames * self.args.height * self.args.width * 3) as usize;
         if input.len() != expected {
@@ -871,8 +871,11 @@ impl InterpRunner {
         if multiplier < 2 {
             let first = usize::from(!include_first);
             for frame_index in first..source_frames {
-                crate::encode::f32_to_rgb24_into(frame(frame_index), &mut source_rgb);
-                emit(&source_rgb, frame_index - first)?;
+                let local_index = frame_index - first;
+                if keep_frame(local_index) {
+                    crate::encode::f32_to_rgb24_into(frame(frame_index), &mut source_rgb);
+                    emit(&source_rgb, local_index)?;
+                }
             }
             return Ok(source_frames - first);
         }
@@ -883,85 +886,85 @@ impl InterpRunner {
         let t_values: Vec<f32> = (1..multiplier)
             .map(|k| k as f32 / multiplier as f32)
             .collect();
-        if include_first {
+        if include_first && keep_frame(0) {
             crate::encode::f32_to_rgb24_into(frame(0), &mut source_rgb);
             emit(&source_rgb, 0)?;
         }
-        let mut output_batch = vec![0u8; batch as usize * frame_len];
+        let mut output_batch = Vec::new();
         let _inference = InferenceGuard(unsafe { ee_inference_begin() });
-        let mut prev: Option<Tensor> = None;
-        let mut cache: Option<Tensor> = None;
-        let mut selected = Vec::with_capacity(num_interp as usize);
-        for i in 0..source_frames - 1 {
-            let img0 = match prev.take() {
-                Some(frame) => frame,
-                None => prepare_frame_slice(
-                    frame(i),
-                    &self.args,
-                    self.dtype,
-                    self.device,
-                    self.ph - self.args.height,
-                    self.pw - self.args.width,
-                )?,
-            };
-            let img1 = prepare_frame_slice(
-                frame(i + 1),
+        let prepare = |index| {
+            prepare_frame_slice(
+                frame(index),
                 &self.args,
                 self.dtype,
                 self.device,
                 self.ph - self.args.height,
                 self.pw - self.args.width,
-            )?;
-            prev = Some(img1.shallow_clone());
-            let f0 = match cache.take() {
-                Some(tensor) => tensor.contiguous(),
-                None => self.model.extract_features(&img0),
-            };
-            let f1 = self.model.extract_features(&img1).contiguous();
-            cache = Some(f1.shallow_clone());
-
+            )
+        };
+        let mut cached_endpoint = None;
+        let mut selected = Vec::with_capacity(num_interp as usize);
+        for i in 0..source_frames - 1 {
+            let pair_start = usize::from(include_first) + i * multiplier as usize;
             selected.clear();
-            selected.extend((0..num_interp).filter(|&j| keep_timestep(i, j as usize)));
-            let mut selected_pos = 0usize;
-            while selected_pos < selected.len() {
-                let b = batch.min((selected.len() - selected_pos) as i64);
-                let selected_batch = &selected[selected_pos..selected_pos + b as usize];
-                let timestep_values: Vec<f32> = selected_batch
-                    .iter()
-                    .map(|&j| t_values[j as usize])
-                    .collect();
-                let ts = build_ts(&timestep_values, self.dtype, self.device, self.ph, self.pw);
-                let img0b = img0.expand([b, -1, -1, -1], false);
-                let img1b = img1.expand([b, -1, -1, -1], false);
-                let f0b = f0.expand([b, -1, -1, -1], false);
-                let f1b = f1.expand([b, -1, -1, -1], false);
-                let mids = no_grad(|| {
-                    self.model
-                        .forward(&img0b, &img1b, &ts, Some(&f0b), Some(&f1b))
-                });
-                let mids = mids
-                    .narrow(2, 0, self.args.height)
-                    .narrow(3, 0, self.args.width)
-                    .clamp_min(0.0)
-                    .clamp_max(1.0)
-                    .permute([0, 2, 3, 1])
-                    .to_kind(Kind::Float)
-                    * 255.0;
-                let mids = mids.clamp(0.0, 255.0).to_kind(Kind::Uint8).contiguous();
-                let count = (b * self.args.height * self.args.width * 3) as usize;
-                mids.copy_data(&mut output_batch[..count], count);
-                for (frame_index, &j) in selected_batch.iter().enumerate() {
-                    let start = frame_index * frame_len;
-                    let local_index =
-                        usize::from(include_first) + i * multiplier as usize + j as usize;
-                    emit(&output_batch[start..start + frame_len], local_index)?;
+            selected.extend((0..num_interp).filter(|&j| keep_frame(pair_start + j as usize)));
+            if selected.is_empty() {
+                cached_endpoint = None;
+            } else {
+                let (img0, f0) = match cached_endpoint.take() {
+                    Some(endpoint) => endpoint,
+                    None => {
+                        let img = prepare(i)?;
+                        let features = self.model.extract_features(&img);
+                        (img, features)
+                    }
+                };
+                let img1 = prepare(i + 1)?;
+                let f1 = self.model.extract_features(&img1).contiguous();
+                for selected_batch in selected.chunks(batch as usize) {
+                    let b = selected_batch.len() as i64;
+                    let timestep_values: Vec<f32> = selected_batch
+                        .iter()
+                        .map(|&j| t_values[j as usize])
+                        .collect();
+                    let ts = build_ts(&timestep_values, self.dtype, self.device, self.ph, self.pw);
+                    let img0b = img0.expand([b, -1, -1, -1], false);
+                    let img1b = img1.expand([b, -1, -1, -1], false);
+                    let f0b = f0.expand([b, -1, -1, -1], false);
+                    let f1b = f1.expand([b, -1, -1, -1], false);
+                    let mids = no_grad(|| {
+                        self.model
+                            .forward(&img0b, &img1b, &ts, Some(&f0b), Some(&f1b))
+                    });
+                    let mids = mids
+                        .narrow(2, 0, self.args.height)
+                        .narrow(3, 0, self.args.width)
+                        .clamp_min(0.0)
+                        .clamp_max(1.0)
+                        .permute([0, 2, 3, 1])
+                        .to_kind(Kind::Float)
+                        * 255.0;
+                    let mids = mids.clamp(0.0, 255.0).to_kind(Kind::Uint8).contiguous();
+                    let count = (b * self.args.height * self.args.width * 3) as usize;
+                    if output_batch.len() < count {
+                        output_batch.resize(count, 0u8);
+                    }
+                    mids.copy_data(&mut output_batch[..count], count);
+                    for (frame_index, &j) in selected_batch.iter().enumerate() {
+                        let start = frame_index * frame_len;
+                        emit(
+                            &output_batch[start..start + frame_len],
+                            pair_start + j as usize,
+                        )?;
+                    }
                 }
-                selected_pos += b as usize;
+                cached_endpoint = Some((img1, f1));
             }
-            crate::encode::f32_to_rgb24_into(frame(i + 1), &mut source_rgb);
-            let source_index =
-                usize::from(include_first) + i * multiplier as usize + num_interp as usize;
-            emit(&source_rgb, source_index)?;
+            let source_index = pair_start + num_interp as usize;
+            if keep_frame(source_index) {
+                crate::encode::f32_to_rgb24_into(frame(i + 1), &mut source_rgb);
+                emit(&source_rgb, source_index)?;
+            }
         }
         tch::Cuda::synchronize(self.gpu as i64);
         Ok(total_out as usize)

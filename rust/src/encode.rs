@@ -1,9 +1,10 @@
 use std::fs;
-use std::io::{BufWriter, Read, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::metrics;
 
@@ -26,7 +27,7 @@ struct Args {
 struct RunReport {
     run: usize,
     seconds: f64,
-    frames: i64,
+    frames: usize,
     output_bytes: u64,
     rss_after_mb: f64,
     rss_peak_mb: f64,
@@ -53,7 +54,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
     for run in 1..=args.repeat {
         metrics::reset_peak_rss();
         let started = Instant::now();
-        encode_once(&args, &input, frame_len, None)?;
+        let frames = encode_once(&args, &input, frame_len, None)?;
         let seconds = started.elapsed().as_secs_f64();
         let (rss_after_mb, rss_peak_mb) = metrics::read_status();
         let output_bytes = fs::metadata(&args.output)
@@ -62,7 +63,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         runs.push(RunReport {
             run,
             seconds,
-            frames: args.frames,
+            frames,
             output_bytes,
             rss_after_mb,
             rss_peak_mb,
@@ -70,7 +71,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         println!(
             "run {run}: {:.4}s {} frames {:.1} MB peak_rss={:.1} MB",
             seconds,
-            args.frames,
+            frames,
             output_bytes as f64 / (1024.0 * 1024.0),
             rss_peak_mb
         );
@@ -127,7 +128,7 @@ pub fn encode_frames(
             input.len() * std::mem::size_of::<f32>(),
         )
     };
-    encode_once(&args, bytes, frame_len, None)
+    encode_once(&args, bytes, frame_len, None).map(|_| ())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -141,7 +142,7 @@ pub fn encode_frames_indexed(
     output: &str,
     audio_source: Option<&str>,
     ffmpeg: &str,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let frame_len = (width * height * 3) as usize;
     if input.len() % frame_len != 0 {
         return Err("indexed encode input is not a whole number of frames".to_string());
@@ -173,12 +174,16 @@ pub fn encode_frames_indexed(
     encode_once(&args, bytes, frame_len, Some(indices))
 }
 
-pub struct StreamEncoder {
+struct StreamEncoder {
     child: Option<Child>,
     writer: Option<BufWriter<ChildStdin>>,
     stderr_thread: Option<thread::JoinHandle<Vec<u8>>>,
+    progress_thread: Option<thread::JoinHandle<io::Result<Option<usize>>>>,
+    staged: Option<tempfile::TempPath>,
+    output: PathBuf,
+    encoded_frames: usize,
+    shortest: bool,
     ffmpeg: String,
-    frame_len: usize,
 }
 
 impl StreamEncoder {
@@ -192,7 +197,39 @@ impl StreamEncoder {
         audio_source: Option<&str>,
         ffmpeg: &str,
     ) -> Result<Self, String> {
-        let mut child = spawn_video_encoder(width, height, fps, crf, output, audio_source, ffmpeg)?;
+        let output = Path::new(output);
+        let suffix = output
+            .extension()
+            .map(|ext| format!(".{}", ext.to_string_lossy()))
+            .unwrap_or_default();
+        let parent = output.parent().filter(|path| !path.as_os_str().is_empty());
+        let mut builder = tempfile::Builder::new();
+        builder.prefix(".enhance-").suffix(&suffix);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let permissions = output
+                .metadata()
+                .map(|meta| meta.permissions().mode() & 0o777)
+                .unwrap_or(0o666);
+            builder.permissions(fs::Permissions::from_mode(permissions));
+        }
+        let staged = builder
+            .tempfile_in(parent.unwrap_or(Path::new(".")))
+            .map_err(|e| format!("create temporary output for {}: {e}", output.display()))?
+            .into_temp_path();
+        let mut child =
+            spawn_video_encoder(width, height, fps, crf, &staged, audio_source, ffmpeg)?;
+        let progress = child.stdout.take().unwrap();
+        let progress_thread = thread::spawn(move || {
+            let mut frames = None;
+            for line in BufReader::new(progress).lines() {
+                if let Some(value) = line?.strip_prefix("frame=") {
+                    frames = value.trim().parse().ok();
+                }
+            }
+            Ok(frames)
+        });
         let stderr = child
             .stderr
             .take()
@@ -207,33 +244,33 @@ impl StreamEncoder {
             .stdin
             .take()
             .ok_or_else(|| "ffmpeg stdin unavailable".to_string())?;
-        let frame_len = (width * height * 3) as usize;
         Ok(Self {
             child: Some(child),
             writer: Some(BufWriter::with_capacity(8 * 1024 * 1024, stdin)),
             stderr_thread: Some(stderr_thread),
+            progress_thread: Some(progress_thread),
+            staged: Some(staged),
+            output: output.to_owned(),
+            shortest: audio_source.is_some(),
+            encoded_frames: 0,
             ffmpeg: ffmpeg.to_string(),
-            frame_len,
         })
     }
 
-    pub fn write_rgb24(&mut self, frame: &[u8]) -> Result<(), String> {
-        if frame.len() != self.frame_len {
-            return Err(format!(
-                "RGB24 frame has {} bytes, expected {}",
-                frame.len(),
-                self.frame_len
-            ));
+    fn write_rgb24(&mut self, frame: &[u8]) -> Result<bool, String> {
+        if let Some(writer) = self.writer.as_mut() {
+            match writer.write_all(frame) {
+                Ok(()) => return Ok(true),
+                Err(err) => self.close_input(Some(err))?,
+            }
         }
-        self.writer
-            .as_mut()
-            .ok_or_else(|| "encoder already finished".to_string())?
-            .write_all(frame)
-            .map_err(|e| format!("ffmpeg pipe write failed: {e}"))
+        Ok(false)
     }
 
-    pub fn finish(mut self) -> Result<(), String> {
-        drop(self.writer.take());
+    fn close_input(&mut self, write_error: Option<io::Error>) -> Result<(), String> {
+        let mut writer = self.writer.take().unwrap();
+        let write_error = write_error.or_else(|| writer.flush().err());
+        drop(writer.into_parts());
         let status = self
             .child
             .take()
@@ -247,11 +284,37 @@ impl StreamEncoder {
             .unwrap_or_default();
         if !status.success() {
             return Err(format!(
-                "ffmpeg encode failed ({status}): {}",
+                "ffmpeg encode failed ({status}) for {}: {}",
+                self.output.display(),
                 String::from_utf8_lossy(&stderr)
             ));
         }
+        if let Some(err) = write_error {
+            if !self.shortest || err.kind() != io::ErrorKind::BrokenPipe {
+                return Err(format!("ffmpeg pipe write failed: {err}"));
+            }
+        }
+        self.encoded_frames = self
+            .progress_thread
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| "ffmpeg progress reader panicked".to_string())?
+            .map_err(|e| format!("read ffmpeg progress: {e}"))?
+            .ok_or_else(|| "ffmpeg did not report the encoded frame count".to_string())?;
         Ok(())
+    }
+
+    fn finish(mut self) -> Result<usize, String> {
+        if self.writer.is_some() {
+            self.close_input(None)?;
+        }
+        self.staged
+            .take()
+            .unwrap()
+            .persist(&self.output)
+            .map_err(|e| format!("replace {}: {e}", self.output.display()))?;
+        Ok(self.encoded_frames)
     }
 }
 
@@ -264,7 +327,7 @@ enum EncoderMessage {
 pub struct AsyncEncoder {
     tx: Option<SyncSender<EncoderMessage>>,
     free_rx: Receiver<Vec<u8>>,
-    handle: Option<thread::JoinHandle<Result<(), String>>>,
+    handle: Option<thread::JoinHandle<Result<usize, String>>>,
     frame_len: usize,
 }
 
@@ -314,7 +377,7 @@ impl AsyncEncoder {
         })
     }
 
-    pub fn write_rgb24_frame(&mut self, frame: &[u8]) -> Result<(), String> {
+    pub fn write_rgb24_frame(&mut self, frame: &[u8]) -> Result<Duration, String> {
         if frame.len() != self.frame_len {
             return Err(format!(
                 "RGB24 frame has {} bytes, expected {}",
@@ -322,33 +385,44 @@ impl AsyncEncoder {
                 self.frame_len
             ));
         }
-        self.write_with(|dst| dst.copy_from_slice(frame))
-    }
-
-    fn write_with(&mut self, fill: impl FnOnce(&mut [u8])) -> Result<(), String> {
-        let mut frame = match self.free_rx.try_recv() {
-            Ok(frame) => frame,
-            Err(_) => vec![0u8; self.frame_len],
-        };
-        fill(&mut frame);
-        self.tx
+        let mut buffer = self
+            .free_rx
+            .try_recv()
+            .unwrap_or_else(|_| vec![0u8; self.frame_len]);
+        buffer.copy_from_slice(frame);
+        let tx = self
+            .tx
             .as_ref()
-            .ok_or_else(|| "encoder already finished".to_string())?
-            .send(EncoderMessage::Frame(frame))
-            .map_err(|_| "encoder worker stopped unexpectedly".to_string())
+            .ok_or_else(|| "encoder already finished".to_string())?;
+        let message = match tx.try_send(EncoderMessage::Frame(buffer)) {
+            Ok(()) => return Ok(Duration::ZERO),
+            Err(TrySendError::Full(message)) => message,
+            Err(TrySendError::Disconnected(_)) => return Err(self.worker_error()),
+        };
+        let started = Instant::now();
+        tx.send(message).map_err(|_| self.worker_error())?;
+        Ok(started.elapsed())
     }
 
-    pub fn finish(mut self) -> Result<(), String> {
-        self.tx
-            .take()
-            .ok_or_else(|| "encoder already finished".to_string())?
-            .send(EncoderMessage::Finish)
-            .map_err(|_| "encoder worker stopped unexpectedly".to_string())?;
+    fn worker_error(&mut self) -> String {
+        self.join_worker()
+            .err()
+            .unwrap_or_else(|| "encoder stopped before finish".to_string())
+    }
+
+    fn join_worker(&mut self) -> Result<usize, String> {
         self.handle
             .take()
             .ok_or_else(|| "encoder worker missing".to_string())?
             .join()
             .map_err(|_| "encoder worker panicked".to_string())?
+    }
+
+    pub fn finish(mut self) -> Result<usize, String> {
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.send(EncoderMessage::Finish);
+        }
+        self.join_worker()
     }
 }
 
@@ -384,8 +458,8 @@ fn encode_once(
     input: &[u8],
     frame_len: usize,
     indices: Option<&[usize]>,
-) -> Result<(), String> {
-    let mut child = spawn_video_encoder(
+) -> Result<usize, String> {
+    let mut encoder = StreamEncoder::new(
         args.width,
         args.height,
         args.fps,
@@ -395,24 +469,7 @@ fn encode_once(
         &args.ffmpeg,
     )?;
 
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "ffmpeg stderr unavailable".to_string())?;
-    let stderr_thread = thread::spawn(move || {
-        let mut reader = stderr;
-        let mut out = Vec::new();
-        let _ = reader.read_to_end(&mut out);
-        out
-    });
-
-    let stdout = child
-        .stdin
-        .take()
-        .ok_or_else(|| "ffmpeg stdin unavailable".to_string())?;
-    let mut writer = BufWriter::with_capacity(8 * 1024 * 1024, stdout);
     let mut rgb = vec![0u8; frame_len];
-    let mut write_error = None;
     let frame_count = indices
         .map(|items| items.len())
         .unwrap_or(args.frames as usize);
@@ -424,35 +481,11 @@ fn encode_once(
             let value = f32::from_le_bytes([px[0], px[1], px[2], px[3]]);
             *dst = (value * 255.0).clamp(0.0, 255.0) as u8;
         }
-        if let Err(err) = writer.write_all(&rgb) {
-            write_error = Some(err.to_string());
+        if !encoder.write_rgb24(&rgb)? {
             break;
         }
     }
-    drop(writer);
-
-    let status = child
-        .wait()
-        .map_err(|e| format!("wait {}: {e}", args.ffmpeg))?;
-    let stderr = stderr_thread.join().unwrap_or_default();
-    if let Some(err) = write_error {
-        return Err(format!("ffmpeg pipe write failed: {err}"));
-    }
-    if !status.success() {
-        return Err(format!(
-            "ffmpeg encode failed ({status}): {}",
-            String::from_utf8_lossy(&stderr)
-                .chars()
-                .rev()
-                .take(2000)
-                .collect::<String>()
-                .chars()
-                .rev()
-                .collect::<String>()
-        ));
-    }
-
-    Ok(())
+    encoder.finish()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -461,7 +494,7 @@ fn spawn_video_encoder(
     height: i64,
     fps: f64,
     crf: i64,
-    output: &str,
+    output: &Path,
     audio_source: Option<&str>,
     ffmpeg: &str,
 ) -> Result<Child, String> {
@@ -472,6 +505,9 @@ fn spawn_video_encoder(
     command.args([
         "-v",
         "error",
+        "-nostats",
+        "-progress",
+        "pipe:1",
         "-y",
         "-f",
         "rawvideo",
@@ -521,6 +557,7 @@ fn spawn_video_encoder(
     command
         .arg(output)
         .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("spawn {ffmpeg}: {e}"))
@@ -626,9 +663,10 @@ fn report_json(args: &Args, baseline_rss_mb: f64, runs: &[RunReport]) -> String 
         args.fps
     ));
     out.push_str(&format!(
-        "  \"output\": {{\"path\": {}, \"crf\": {}, \"bytes\": {}}},\n",
+        "  \"output\": {{\"path\": {}, \"crf\": {}, \"frames\": {}, \"bytes\": {}}},\n",
         json_string(&args.output),
         args.crf,
+        runs.first().map(|r| r.frames).unwrap_or(0),
         runs.first().map(|r| r.output_bytes).unwrap_or(0)
     ));
     out.push_str(&format!("  \"baseline_rss_mb\": {baseline_rss_mb:.1},\n"));
@@ -674,7 +712,6 @@ fn json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn f32_to_rgb24_truncates_and_clamps() {
@@ -686,23 +723,103 @@ mod tests {
 
     #[test]
     fn async_encoder_finishes_in_frame_order() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let output = std::env::temp_dir().join(format!(
-            "enhance-engine-async-encoder-{}-{nonce}.mp4",
-            std::process::id()
-        ));
-        let output_text = output.to_string_lossy().into_owned();
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("ordered.mp4");
         let mut encoder =
-            AsyncEncoder::new(8, 8, 4.0, 16, &output_text, None, "ffmpeg", 2).unwrap();
+            AsyncEncoder::new(8, 8, 4.0, 16, output.to_str().unwrap(), None, "ffmpeg", 2).unwrap();
         for value in [0u8, 64, 128, 255] {
             encoder.write_rgb24_frame(&[value; 8 * 8 * 3]).unwrap();
         }
-        encoder.finish().unwrap();
-        let bytes = fs::metadata(&output).unwrap().len();
-        let _ = fs::remove_file(output);
-        assert!(bytes > 0);
+        assert_eq!(encoder.finish().unwrap(), 4);
+        let decoded = Command::new("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(output)
+            .args(["-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"])
+            .output()
+            .unwrap();
+        assert!(
+            decoded.status.success(),
+            "{}",
+            String::from_utf8_lossy(&decoded.stderr)
+        );
+        assert_eq!(decoded.stdout.len(), 4 * 8 * 8);
+        let brightness: Vec<u32> = decoded
+            .stdout
+            .chunks_exact(8 * 8)
+            .map(|frame| frame.iter().map(|&pixel| u32::from(pixel)).sum())
+            .collect();
+        assert!(
+            brightness.windows(2).all(|pair| pair[0] < pair[1]),
+            "{brightness:?}"
+        );
+    }
+
+    #[test]
+    fn async_write_returns_ffmpeg_error_and_preserves_existing_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("existing.mp4");
+        fs::write(&output, b"original contents").unwrap();
+        let mut encoder = AsyncEncoder::new(
+            127,
+            127,
+            30.0,
+            16,
+            output.to_str().unwrap(),
+            None,
+            "ffmpeg",
+            1,
+        )
+        .unwrap();
+        let frame = vec![0; 127 * 127 * 3];
+        let err = (0..600)
+            .find_map(|_| encoder.write_rgb24_frame(&frame).err())
+            .unwrap();
+        assert!(
+            err.contains("ffmpeg encode failed") && err.contains("not divisible by 2"),
+            "{err}"
+        );
+        drop(encoder);
+        assert_eq!(fs::read(output).unwrap(), b"original contents");
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn short_audio_reports_muxed_frames_for_both_encoders() {
+        let dir = tempfile::tempdir().unwrap();
+        let audio = dir.path().join("short.wav");
+        assert!(Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.5"])
+            .arg(&audio)
+            .status()
+            .unwrap()
+            .success());
+        let audio = Some(audio.to_str().unwrap());
+        let output = dir.path().join("short.mp4");
+        let output = output.to_str().unwrap();
+        let check_frames = |count| {
+            let probe = crate::decode::probe("ffprobe", output).unwrap();
+            assert_eq!(probe.nb_frames, Some(count as u64));
+            assert!((1..600).contains(&count), "muxed {count} frames");
+        };
+        let frame_len = 96 * 96 * 3;
+        let count = encode_frames_indexed(
+            &vec![0.0; frame_len],
+            &[0; 600],
+            96,
+            96,
+            30.0,
+            16,
+            output,
+            audio,
+            "ffmpeg",
+        )
+        .unwrap();
+        check_frames(count);
+        let mut encoder = AsyncEncoder::new(96, 96, 30.0, 16, output, audio, "ffmpeg", 1).unwrap();
+        let frame = vec![0; frame_len];
+        for _ in 0..600 {
+            encoder.write_rgb24_frame(&frame).unwrap();
+        }
+        check_frames(encoder.finish().unwrap());
     }
 }

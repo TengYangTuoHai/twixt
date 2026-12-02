@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::Instant;
 
-use fast_image_resize::images::Image;
+use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 
 use crate::metrics;
@@ -294,7 +294,7 @@ fn resize_frames(
                     resize_u8(
                         &mut resizer,
                         &options,
-                        &mut src_u8,
+                        &src_u8,
                         &mut dst_u8,
                         src_w,
                         src_h,
@@ -357,7 +357,7 @@ fn blend_frames(
                     resize_u8(
                         &mut resizer,
                         &options,
-                        &mut src_u8,
+                        &src_u8,
                         &mut dst_u8,
                         src_w,
                         src_h,
@@ -431,7 +431,7 @@ pub fn post_frames(
                     resize_u8(
                         &mut resizer,
                         &options,
-                        &mut src_u8,
+                        &src_u8,
                         &mut dst_src_u8,
                         src_w,
                         src_h,
@@ -441,7 +441,7 @@ pub fn post_frames(
                     resize_u8(
                         &mut resizer,
                         &options,
-                        &mut enh_u8,
+                        &enh_u8,
                         &mut dst_enh_u8,
                         enh_w,
                         enh_h,
@@ -519,19 +519,15 @@ pub fn post_rgb24_frames(
             scope.spawn(move || {
                 let mut resizer = Resizer::new();
                 let options = resize_options();
-                let mut src_u8 = vec![0u8; src_len];
-                let mut enh_u8 = vec![0u8; enh_src_len];
                 let mut dst_src_u8 = vec![0u8; out_len];
                 let mut dst_enh_u8 = vec![0u8; out_len];
                 for frame in 0..count {
                     let src = &src_chunk[frame * src_len..(frame + 1) * src_len];
                     let enh = &enh_chunk[frame * enh_src_len..(frame + 1) * enh_src_len];
-                    src_u8.copy_from_slice(src);
-                    enh_u8.copy_from_slice(enh);
                     resize_u8(
                         &mut resizer,
                         &options,
-                        &mut src_u8,
+                        src,
                         &mut dst_src_u8,
                         src_w,
                         src_h,
@@ -541,7 +537,7 @@ pub fn post_rgb24_frames(
                     resize_u8(
                         &mut resizer,
                         &options,
-                        &mut enh_u8,
+                        enh,
                         &mut dst_enh_u8,
                         enh_w,
                         enh_h,
@@ -571,7 +567,7 @@ fn resize_options() -> ResizeOptions {
 fn resize_u8(
     resizer: &mut Resizer,
     options: &ResizeOptions,
-    src: &mut [u8],
+    src: &[u8],
     dst: &mut [u8],
     src_w: usize,
     src_h: usize,
@@ -579,8 +575,7 @@ fn resize_u8(
     dst_h: usize,
 ) {
     {
-        let src_img =
-            Image::from_slice_u8(src_w as u32, src_h as u32, src, PixelType::U8x3).unwrap();
+        let src_img = ImageRef::new(src_w as u32, src_h as u32, src, PixelType::U8x3).unwrap();
         let mut dst_img =
             Image::from_slice_u8(dst_w as u32, dst_h as u32, dst, PixelType::U8x3).unwrap();
         resizer

@@ -230,6 +230,8 @@ LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PAT
 - interp 按 batch 将结果直接转成 u8，通过 2 帧有界队列交给独立编码线程；resample
   只发送最终需要的帧，不再物化整个 chunk 的 f32 插值结果。
 - 当 `target-fps / source-fps` 不是整数时，只计算最终重采样会选中的 RIFE 时间步。
+- 分块插帧按输出索引筛选原帧，只对需要送入编码器的原帧执行 FP32 到 RGB24 的转换。
+- `chain` 和 `upscale` 支持 `--upscale-channels-last`，以 channels-last 内存布局执行超分卷积，默认关闭。在 RTX 6000D 上，24 帧 720p 输入转 1080p60（FP16、`--per-batch 1`），开启后超分从 3.18 秒降至 2.36 秒，整链从 5.14 秒降至 4.37 秒。两组各跑三次，取中位数，计时排除预热。不同布局可能产生细微的浮点舍入差异。
 - chunk 边界复用上一块最后一帧的 post 结果，不再重复执行该帧的 upscale/post。
 - `--decode-threads 2` 是默认值，`0` 恢复 FFmpeg 自动线程。
 - `--warmup` 创建的模型实例会直接用于正式运行，不再重复加载。
@@ -237,4 +239,10 @@ LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PAT
   10 秒 `137.4 s / 3.22 GB`；短素材自动走 retain-chunk，`--no-stream-decode` 可强制关闭。
 - 4K（1 秒 / 120 fps / chunk=8）：`60.0 s / 6.84 GB`，120 帧。
 - 完整数据见 `docs/rust-chain-stage.md`。
+
+分块模式的 `interp_seconds` 排除向编码器提交帧的耗时。`encode_enqueue_seconds`
+记录复制和入队的总耗时，其中 `encode_queue_wait_seconds` 是队列已满时等待空位的时间。
+`encode_finish_seconds` 记录提交最后一帧后等待队列排空、FFmpeg 退出和替换输出文件的时间。
+`encode_seconds` 是入队和收尾两项之和。后台 FFmpeg 的编码工作可以与解码、超分、
+后处理和插帧重叠。输出帧数取自 FFmpeg，短音轨触发 `-shortest` 时可能少于提交帧数。
 

@@ -18,6 +18,7 @@ struct NetConfig {
     grow: i64,
     scale: i64,
     shuffle: i64,
+    channels_last: bool,
 }
 
 struct Conv {
@@ -139,9 +140,16 @@ impl RrdbNet {
             x.shallow_clone()
         };
 
-        let mut feat = self
-            .conv_first
-            .forward(&padded.pixel_unshuffle(self.cfg.shuffle));
+        let mut feat = {
+            let mut input = padded.pixel_unshuffle(self.cfg.shuffle);
+            if self.cfg.channels_last {
+                input = input
+                    .permute([0, 2, 3, 1])
+                    .contiguous()
+                    .permute([0, 3, 1, 2]);
+            }
+            self.conv_first.forward(&input)
+        };
         let mut body = feat.shallow_clone();
         for block in &self.body {
             body = block.forward(&body);
@@ -198,6 +206,7 @@ struct Args {
     frames: i64,
     model: String,
     per_batch: i64,
+    channels_last: bool,
     precision: String,
     gpu: usize,
     nvml_index: u32,
@@ -257,6 +266,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         grow: args.num_grow_ch,
         scale: args.scale,
         shuffle: args.shuffle,
+        channels_last: args.channels_last,
     };
 
     let load_started = Instant::now();
@@ -373,7 +383,12 @@ pub struct UpscaleRunner {
 }
 
 impl UpscaleRunner {
-    pub fn new(model_path: &str, precision: &str, gpu: usize) -> Result<Self, String> {
+    pub fn new(
+        model_path: &str,
+        precision: &str,
+        gpu: usize,
+        channels_last: bool,
+    ) -> Result<Self, String> {
         let device = Device::Cuda(gpu);
         let dtype = match precision {
             "half" | "float16" => Kind::Half,
@@ -388,6 +403,7 @@ impl UpscaleRunner {
             grow: 32,
             scale: 2,
             shuffle: 2,
+            channels_last,
         };
         let mut vs = nn::VarStore::new(device);
         let model = {
@@ -435,21 +451,22 @@ impl UpscaleRunner {
         let out_h = height * self.cfg.scale;
         let out_w = width * self.cfg.scale;
         let _inference = InferenceGuard(unsafe { ee_inference_begin() });
-        let input_t = (Tensor::from_slice(input)
-            .reshape([frames, height, width, 3])
-            .to_device(self.device)
-            .permute([0, 3, 1, 2])
-            .to_kind(Kind::Float)
-            / 255.0)
-            .to_kind(self.dtype)
-            .contiguous();
+        let frame_len = (height * width * 3) as usize;
         let mut out = vec![0u8; (frames * out_h * out_w * 3) as usize];
         let mut start = 0i64;
         let mut out_off = 0usize;
         let batch_limit = per_batch.max(1);
         while start < frames {
             let batch = (frames - start).min(batch_limit);
-            let sub = input_t.narrow(0, start, batch);
+            let rgb = &input[start as usize * frame_len..(start + batch) as usize * frame_len];
+            let sub = (Tensor::from_slice(rgb)
+                .reshape([batch, height, width, 3])
+                .to_device(self.device)
+                .permute([0, 3, 1, 2])
+                .to_kind(Kind::Float)
+                / 255.0)
+                .to_kind(self.dtype)
+                .contiguous();
             let y = no_grad(|| self.model.forward(&sub));
             let y = (y.to_kind(Kind::Float).permute([0, 2, 3, 1]).contiguous() * 255.0)
                 .clamp(0.0, 255.0)
@@ -473,6 +490,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         frames: 0,
         model: String::new(),
         per_batch: 1,
+        channels_last: false,
         precision: "half".to_string(),
         gpu: 0,
         nvml_index: 0,
@@ -507,6 +525,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--frames" => args.frames = parse_i64(&next()?, flag)?,
             "--model" => args.model = next()?,
             "--per-batch" => args.per_batch = parse_i64(&next()?, flag)?.max(1),
+            "--upscale-channels-last" => args.channels_last = true,
             "--precision" => args.precision = next()?,
             "--gpu" => args.gpu = parse_usize(&next()?, flag)?,
             "--nvml-index" => args.nvml_index = parse_usize(&next()?, flag)? as u32,
@@ -553,6 +572,7 @@ fn print_usage() {
          \n\
          Options:\n\
            --per-batch N        default 1\n\
+           --upscale-channels-last  use channels-last storage for super-resolution convolutions\n\
            --precision half|float  default half\n\
            --gpu N              CUDA device index, default 0\n\
            --nvml-index N       NVML GPU index for memory sampling, default 0\n\
@@ -621,7 +641,7 @@ fn report_json(
         args.frames
     ));
     out.push_str(&format!(
-        "  \"model\": {{\"path\": {}, \"num_blocks\": {}, \"num_feat\": {}, \"num_grow_ch\": {}, \"scale\": {}, \"shuffle\": {}, \"precision\": {}, \"per_batch\": {}}},\n",
+        "  \"model\": {{\"path\": {}, \"num_blocks\": {}, \"num_feat\": {}, \"num_grow_ch\": {}, \"scale\": {}, \"shuffle\": {}, \"precision\": {}, \"per_batch\": {}, \"upscale_channels_last\": {}}},\n",
         json_string(&args.model),
         cfg.blocks,
         cfg.feat,
@@ -629,7 +649,8 @@ fn report_json(
         cfg.scale,
         cfg.shuffle,
         json_string(&args.precision),
-        args.per_batch
+        args.per_batch,
+        cfg.channels_last
     ));
     out.push_str(&format!(
         "  \"output\": {{\"width\": {out_w}, \"height\": {out_h}}},\n"
