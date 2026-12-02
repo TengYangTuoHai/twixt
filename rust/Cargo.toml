@@ -1,6 +1,6 @@
 [package]
 name = "enhance-engine"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Rust inference engine for the video enhance pipeline"
 build = "build.rs"

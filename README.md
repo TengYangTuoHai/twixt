@@ -13,7 +13,7 @@ decode -> RealESRGAN x2 upscale -> fused resize/blend post
 
 ## 版本管理
 
-正式发布统一使用 `主版本.次版本.修订号` 三段数字。当前版本 `0.1.1` 对应 Git 标签 `0.1.1` 和 Docker 镜像 `enhance-engine:0.1.1`。后续修复递增修订号，例如 `0.1.2`。
+正式发布统一使用 `主版本.次版本.修订号` 三段数字。当前版本 `0.1.2` 对应 Git 标签 `0.1.2` 和 Docker 镜像 `enhance-engine:0.1.2`。后续修复递增修订号。
 
 发布时更新 `rust/Cargo.toml` 的包版本、`rust/Cargo.lock` 的引擎条目、`compose.yaml` 的镜像标签和 Dockerfile 的 `org.opencontainers.image.version`。在 GPU 主机验证 `docker compose exec api enhance-engine --version` 和 `/health` 后，为该发布提交创建同号的 Git 附注标签。
 
@@ -68,7 +68,7 @@ docker compose up -d --build --wait
 curl --fail http://127.0.0.1:18080/health
 
 curl --fail -H 'Content-Type: video/mp4' --data-binary @input.mp4 \
-  'http://127.0.0.1:18080/v1/enhance?width=1920&height=1080&target_fps=60' \
+  'http://127.0.0.1:18080/v1/enhance?width=1920&height=1080&target_fps=60&blend=0.3&crf=20' \
   --output enhanced.mp4
 ```
 
@@ -98,6 +98,11 @@ curl --fail --show-error \
 ```
 
 `POST /v1/enhance` 接收 MP4 文件的原始字节，支持 `video/mp4` 和 `application/octet-stream`。视频至少需要两帧，上传上限为 1 GiB。`width` 和 `height` 是必填的输出尺寸，各自取 2 到 4096 之间的偶数。`target_fps` 可取 1 到 240，默认 120。
+
+| 可选查询参数 | 范围 | 默认值 | 作用 |
+|---|---|---|---|
+| `blend` | 0 到 1，含两端 | `0.5` | 混合时增强画面的占比。`0` 取直接缩放的原画面，`1` 取全部增强结果。 |
+| `crf` | 0 到 51 的整数 | `16` | H.264 编码质量。数值越低，压缩损失通常越少，文件通常越大。 |
 
 请求同步等待，成功时返回 `200` 和 `video/mp4` 响应体，输入带音轨时一并编码为 AAC。多个调用方可以同时上传。视频通过预检后，按就绪顺序等待空闲 GPU 工作进程。增强结束即释放工作进程，结果可以边下载边处理下一个视频。客户端读取超时应覆盖排队和增强时间。`GET /health` 在增强期间仍可用，返回 `200` 和 `ok`。
 

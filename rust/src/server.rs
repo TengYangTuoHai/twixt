@@ -39,6 +39,8 @@ struct Options {
     width: u32,
     height: u32,
     target_fps: Option<f64>,
+    blend: Option<f64>,
+    crf: Option<u8>,
 }
 
 #[derive(Serialize)]
@@ -157,7 +159,7 @@ async fn enhance(
     let Query(options) = query.map_err(|_| {
         error(
             StatusCode::BAD_REQUEST,
-            "expected width, height and optional target_fps",
+            "expected width and height, with optional target_fps, blend and crf",
         )
     })?;
     let target_fps = options.target_fps.unwrap_or(120.0);
@@ -170,6 +172,12 @@ async fn enhance(
             StatusCode::BAD_REQUEST,
             "width and height must be even (2..4096), target_fps must be 1..240",
         ));
+    }
+    if options.blend.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+        return Err(error(StatusCode::BAD_REQUEST, "blend must be 0..1"));
+    }
+    if options.crf.is_some_and(|v| v > 51) {
+        return Err(error(StatusCode::BAD_REQUEST, "crf must be 0..51"));
     }
     let content_type = headers
         .get(header::CONTENT_TYPE)
@@ -227,7 +235,8 @@ async fn enhance(
     // Ready uploads wait FIFO. Each worker runs libtorch in a separate process.
     let worker = server.workers.acquire().await.map_err(internal)?;
     let fps = target_fps.to_string();
-    let status = Command::new(&server.executable)
+    let mut command = Command::new(&server.executable);
+    command
         .arg("chain")
         .arg("--input")
         .arg(&input)
@@ -243,7 +252,14 @@ async fn enhance(
         .arg(options.width.to_string())
         .arg("--height")
         .arg(options.height.to_string())
-        .args(["--target-fps", &fps, "--output-fps", &fps])
+        .args(["--target-fps", &fps, "--output-fps", &fps]);
+    if let Some(blend) = options.blend {
+        command.arg("--blend").arg(blend.to_string());
+    }
+    if let Some(crf) = options.crf {
+        command.arg("--crf").arg(crf.to_string());
+    }
+    let status = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .kill_on_drop(true)
@@ -345,6 +361,8 @@ mod tests {
                     width: 32,
                     height: 32,
                     target_fps: None,
+                    blend: None,
+                    crf: None,
                 })),
                 headers,
                 Body::from(bytes.clone()),
