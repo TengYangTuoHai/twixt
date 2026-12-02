@@ -2,6 +2,7 @@ rust/target/
 rust/target-static/
 bench/__pycache__/
 bench/out/
+/data/uav/enhanced_4k60/*.json
 **/__pycache__/
 *.py[cod]
 
