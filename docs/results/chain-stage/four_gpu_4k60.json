@@ -20,7 +20,7 @@
     }
   },
   "method": {
-    "wall": "Host monotonic timer around docker exec enhance-engine chain, including fresh process and model initialization, FFmpeg encoding and mux, excluding docker cp and post-run verification. Concurrent jobs outside this experiment were not controlled. Old 2b/1b overlapped the test image build.",
+    "wall": "Host monotonic timer around docker exec twixt chain, including fresh process and model initialization, FFmpeg encoding and mux, excluding docker cp and post-run verification. Concurrent jobs outside this experiment were not controlled. Old 2b/1b overlapped the test image build.",
     "settings": {
       "output": "3840x2160, 60 fps, H.264/yuv420p BT.709 + AAC",
       "precision": "half",

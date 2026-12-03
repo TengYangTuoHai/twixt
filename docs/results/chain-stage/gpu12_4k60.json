@@ -1004,12 +1004,12 @@
         ]
       }
     },
-    "container": "enhance-engine-gpu12-4k60-test",
-    "image": "enhance-engine:four-gpu-nvenc"
+    "container": "twixt-gpu12-4k60-test",
+    "image": "twixt:four-gpu-nvenc"
   },
   "adaptive_chunk": {
-    "container": "enhance-engine-gpu12-adaptive-test",
-    "image": "enhance-engine:gpu12-adaptive-4k60",
+    "container": "twixt-gpu12-adaptive-test",
+    "image": "twixt:gpu12-adaptive-4k60",
     "short": {
       "nvenc_cq23": {
         "1": {

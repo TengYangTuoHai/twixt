@@ -15,7 +15,7 @@
     "4k_input_frame_limit": 48
   },
   "method": {
-    "timing": "wall clock around docker exec enhance-engine chain, including per-process initialization and final audio/video encoding",
+    "timing": "wall clock around docker exec twixt chain, including per-process initialization and final audio/video encoding",
     "precision": "half",
     "crf": 16,
     "target_fps": 60,
