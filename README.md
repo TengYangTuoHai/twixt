@@ -1,52 +1,79 @@
-# enhance-engine
+# twixt
 
-用 Rust 重写视频增强链路的推理引擎，目标是在保持输出质量的同时降低耗时和内存占用。
+**English** | [简体中文](README.zh-CN.md)
 
-当前覆盖：
+[![CI](https://github.com/TengYangTuoHai/twixt/actions/workflows/ci.yml/badge.svg)](https://github.com/TengYangTuoHai/twixt/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.99.1%2B-orange.svg)](https://www.rust-lang.org/)
+
+A video enhancement chain rewritten in Rust. Instead of running the pipeline as a ComfyUI graph of `bl-video-enhance` nodes, `twixt` is a fixed, purpose-built chain: stage outputs are verified against the Python reference, the whole job finishes about 2.6x faster with roughly 5x less host memory, and a single video can be spread across several GPUs.
+
+The chain:
 
 ```
 decode -> RealESRGAN x2 upscale -> fused resize/blend post
        -> RIFE v4.26 interp -> fps resample -> H.264 encode
 ```
 
-运行时不需要 Python；依赖 libtorch/cuDNN 和 ffmpeg。
+No Python at runtime; depends on libtorch/cuDNN and FFmpeg.
 
-## 版本管理
+## Versioning
 
-正式发布统一使用 `主版本.次版本.修订号` 三段数字。当前版本 `0.1.2` 对应 Git 标签 `0.1.2` 和 Docker 镜像 `enhance-engine:0.1.2`。后续修复递增修订号。
+Releases use `MAJOR.MINOR.PATCH`. The current version is `0.1.2`, matching the Git tag `0.1.2` and the Docker image `twixt:0.1.2`. Fixes bump the patch number.
 
-发布时更新 `rust/Cargo.toml` 的包版本、`rust/Cargo.lock` 的引擎条目、`compose.yaml` 的镜像标签和 Dockerfile 的 `org.opencontainers.image.version`。在 GPU 主机验证 `docker compose exec api enhance-engine --version` 和 `/health` 后，为该发布提交创建同号的 Git 附注标签。
+When cutting a release, update the package version in `rust/Cargo.toml`, the engine entry in `rust/Cargo.lock`, the image tag in `compose.yaml` and `org.opencontainers.image.version` in the Dockerfile. After verifying `docker compose exec api twixt --version` and `/health` on a GPU host, create an annotated Git tag with the same number on the release commit.
 
-## 目录
+## Layout
 
-| 路径 | 内容 |
+| Path | Contents |
 |---|---|
-| `rust/` | Rust 引擎、各阶段实现和 CLI |
-| `bench/` | Python 参考实现、对比脚本、容器运行脚本 |
-| `docs/` | 设计/对比文档与归档结果 |
-| `docs/results/` | decode / upscale / post / interp / encode / chain 的 JSON 和对比文本 |
+| `rust/` | Engine, per-stage implementations, CLI |
+| `bench/` | Python reference implementations, comparison harnesses, container scripts |
+| `docs/` | Design and comparison notes, archived results |
+| `docs/results/` | JSON reports and comparison text for decode / upscale / post / interp / encode / chain |
 
-## 快速开始
+## Requirements
 
-完整引擎（含 upscale / interp / encode / chain）：
+| Dependency | Version | Purpose |
+|---|---|---|
+| Rust | 1.99.1 or newer | Builds the engine, matches the toolchain in the Dockerfile |
+| NVIDIA driver | CUDA 13.0 capable | GPU inference and NVENC encoding |
+| PyTorch / libtorch | 2.13.0 | Inference backend for `upscale` and `interp` |
+| FFmpeg | with `ffmpeg` and `ffprobe` | Decoding, probing and muxing as subprocesses |
+| Docker + Compose | optional | Container deployment |
+
+Building the default feature set needs neither CUDA, libtorch nor FFmpeg. `build.rs` locates libtorch through the `LIBTORCH` environment variable and falls back to `python -c import torch` when it is unset.
+
+## Model weights
+
+This repository ships no model weights. Running `upscale`, `interp`, `chain` or `serve` requires two exported TorchScript files:
+
+- `real_esrgan_x2.pt`, exported by `bench/export_esrgan_weights.py`
+- `rife_v4.26.pt`, exported by `bench/export_rife_weights.py`
+
+Put both into `models/` at the project root (ignored by `.gitignore`); create it first with `mkdir -p models`. Docker deployments mount it read-only at `/models`, and `compose.yaml` sets `create_host_path: false`, so a missing directory makes startup fail. The weights come from upstream Real-ESRGAN and RIFE and keep their own licences.
+
+## Quick start
+
+Full engine with upscale / interp / encode / chain:
 
 ```sh
 cargo build --release --manifest-path rust/Cargo.toml \
   --features "resize upscale"
 ```
 
-常用入口：
+Common entry points:
 
 ```sh
-# 单阶段
-rust/target/release/enhance-engine decode --input video.mp4
-rust/target/release/enhance-engine encode \
+# single stage
+rust/target/release/twixt decode --input video.mp4
+rust/target/release/twixt encode \
   --input-f32 frames.f32 --width 1920 --height 1080 --frames 120 \
   --fps 120 --output out.mp4
 
-# 整链
+# whole chain
 LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PATH \
-  rust/target/release/enhance-engine chain \
+  rust/target/release/twixt chain \
     --input video.mp4 --output out.mp4 \
     --width 1920 --height 1080 --target-fps 120 \
     --upscale-model real_esrgan_x2.pt \
@@ -54,77 +81,113 @@ LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PAT
     --warmup --json chain.json
 ```
 
-`chain` 默认对超过 32 帧的素材启用流式 decode，并按 8 个源帧分块；`--no-stream-decode`
-可关闭流式，`--chunk-frames 0` 可关闭分块。
+`chain` switches to streaming decode for inputs longer than 32 frames and chunks the work at 8 source frames. `--no-stream-decode` turns streaming off; `--chunk-frames 0` turns chunking off.
 
 ## HTTP API
 
-### Docker 部署
+### Docker deployment
 
-在 Linux x86-64 的 NVIDIA GPU 主机上安装 Docker Compose 和 NVIDIA Container Toolkit，使用支持 CUDA 13.0 的驱动。镜像包含引擎、libtorch、CUDA 用户态库和 FFmpeg。将导出的 `real_esrgan_x2.pt` 和 `rife_v4.26.pt` 放进项目的 `models/` 目录，两份权重会只读挂载到 `/models`。
+On an x86-64 Linux host with NVIDIA GPUs, install Docker Compose and the NVIDIA Container Toolkit and use a driver that supports CUDA 13.0. The image bundles the engine, libtorch, the CUDA user-space libraries and FFmpeg. Put the exported `real_esrgan_x2.pt` and `rife_v4.26.pt` into `models/`; both are mounted read-only at `/models`.
 
 ```sh
 docker compose up -d --build --wait
 curl --fail http://127.0.0.1:18080/health
 
-curl --fail -H 'Content-Type: video/mp4' --data-binary @input.mp4 \
-  'http://127.0.0.1:18080/v1/enhance?width=1920&height=1080&target_fps=60&blend=0.3&crf=20' \
+curl --fail -H "Content-Type: video/mp4" --data-binary @input.mp4 \
+  "http://127.0.0.1:18080/v1/enhance?width=1920&height=1080&target_fps=60&blend=0.3&crf=20" \
   --output enhanced.mp4
 ```
 
-默认使用宿主机 GPU `0`，端口只发布到 `127.0.0.1:18080`。可在 `compose.yaml` 同目录的 `.env` 中设置 `GPU_DEVICE`、`MODEL_DIR`、`HTTP_PORT` 和 `BIND_ADDRESS`。同一 Docker 主机上的其他容器加入 `enhance-engine_default` 网络后，可通过 `http://api:8080` 调用。用 `docker compose logs -f api` 查看服务日志。
+Host GPU `0` is used by default and the port is published on `127.0.0.1:18080` only. `GPU_DEVICE`, `MODEL_DIR`, `HTTP_PORT` and `BIND_ADDRESS` can be set in a `.env` file next to `compose.yaml`. Other containers on the same Docker host reach the service at `http://api:8080` after joining the `twixt_default` network. Follow the logs with `docker compose logs -f api`.
 
-### 本机运行
+### One video across several GPUs
 
-在能运行 `chain` 的 GPU 环境中，用 `server` feature 构建。它包含整链所需的 `upscale` 和 `resize`。启动时指定两份导出权重，可用 `--gpu` 选择 CUDA 设备，默认设备为 `0`。
+Both `chain` and `serve` accept a comma-separated list of CUDA device ids. Adding `--gpu 1,2` to the command above, for example, processes one video on GPUs 1 and 2. Each card loads its own upscale model and, when interpolation is needed, its own RIFE model. The cards work through consecutive frame blocks in parallel, and neighbouring blocks share the boundary frames that interpolation requires. The engine resamples in timeline order and encodes along the same path, audio included.
+
+The following starts a separate two-GPU instance on port `18081`.
+
+```sh
+GPU_DEVICE_1=1 GPU_DEVICE_2=2 HTTP_PORT=18081 \
+  docker compose -p twixt-multigpu -f compose.yaml -f compose.multigpu.yaml up -d --build --wait
+curl --fail http://127.0.0.1:18081/health
+```
+
+The override maps two host GPUs into the container, and the service selects them with `ENHANCE_GPUS=0,1`. `POST /v1/enhance` behaves exactly as in the single-GPU case. `ENHANCE_WORKERS=1` (the default) means one video uses both cards at once; raising it lets several videos share the set, each holding its own share of GPU memory. When running `serve` directly, `--gpu` takes precedence over `ENHANCE_GPUS`.
+
+The two-GPU instance can use NVENC as well: export `ENHANCE_NVENC_CQ=23 NVIDIA_DRIVER_CAPABILITIES=compute,utility,video` before the deployment command and omit `crf` in requests. Measurements for 4K60 on GPUs 1 and 2 are in the [two-GPU NVENC rerun](docs/rust-chain-stage.md#9-gpu-12-的-4k60-复测).
+
+In multi-GPU mode the engine derives how many frames each block must emit from the whole-timeline resampling order. When the RGB24 output budget allows, one card can process several source frames back to back. `--chunk-frames N` further caps the number of source frames per block. `--chunk-frames 0` and `--no-stream-decode` decode all source frames into memory first and then hand out work. `total_seconds` in the JSON report is whole-chain wall clock excluding explicit warm-up; the upscale and interp sections record each card accumulated working time.
+
+Single-video timing and output quality for 1080p60 and 4K60 are in the [two-GPU test notes](docs/rust-chain-stage.md#7-单视频多卡实测2026-12-02).
+
+### Four GPUs and NVENC
+
+On a host with NVENC, the configuration below runs one video across host GPUs 4 to 7 and encodes H.264 with the NVENC engine of the first card. The four-GPU instance requests the `video` driver capability and defaults to quality CQ 23. `ENHANCE_NVENC_CQ` takes an integer from 1 to 51.
+
+```sh
+HTTP_PORT=18082 docker compose -p twixt-fourgpu \
+  -f compose.yaml -f compose.fourgpu.yaml up -d --build --wait
+curl --fail -H "Content-Type: video/mp4" --data-binary @input.mp4 \
+  "http://127.0.0.1:18082/v1/enhance?width=3840&height=2160&target_fps=60" \
+  --output enhanced-4k.mp4
+```
+
+On the command line, append `--gpu 0,1,2,3 --nvenc-cq 23` to the `chain` arguments to reproduce the container configuration. Without `--nvenc-cq` the engine uses x264 CRF 16. An HTTP client that omits `crf` inherits the service setting; an explicit `crf` makes that request use x264. CQ and CRF are quality controls of different encoders, so the same number can produce different quality and file size. See the [four-GPU 4K60 notes](docs/rust-chain-stage.md#8-四卡-4k60-与-nvenc).
+
+### Running locally
+
+On a GPU host that can run `chain`, build with the `server` feature, which pulls in the `upscale` and `resize` features the chain needs. Pass both exported weights at startup and pick the CUDA device with `--gpu`; the default is `0`.
 
 ```sh
 cargo build --release --manifest-path rust/Cargo.toml --features server
-rust/target/release/enhance-engine serve \
+rust/target/release/twixt serve \
   --upscale-model /models/real_esrgan_x2.pt \
   --interp-model /models/rife_v4.26.pt
 ```
 
-默认监听 `127.0.0.1:8080`，同机程序可直接调用。要供可信内网的其他机器访问，启动时加 `--bind 0.0.0.0:8080`。服务使用明文 HTTP，无鉴权。
+It listens on `127.0.0.1:8080` by default, reachable from programs on the same host. To expose it to other machines on a trusted network, start it with `--bind 0.0.0.0:8080`. The service speaks plain HTTP and has no authentication.
 
 ```sh
 curl --fail http://127.0.0.1:8080/health
 
 curl --fail --show-error \
-  -H 'Content-Type: video/mp4' \
+  -H "Content-Type: video/mp4" \
   --data-binary @input.mp4 \
-  'http://127.0.0.1:8080/v1/enhance?width=1920&height=1080&target_fps=60' \
+  "http://127.0.0.1:8080/v1/enhance?width=1920&height=1080&target_fps=60" \
   --output enhanced.mp4
 ```
 
-`POST /v1/enhance` 接收 MP4 文件的原始字节，支持 `video/mp4` 和 `application/octet-stream`。视频至少需要两帧，上传上限为 1 GiB。`width` 和 `height` 是必填的输出尺寸，各自取 2 到 4096 之间的偶数。`target_fps` 可取 1 到 240，默认 120。
+`POST /v1/enhance` takes the raw bytes of an MP4 and accepts `video/mp4` and `application/octet-stream`. A video needs at least two frames, and uploads are capped at 1 GiB. `width` and `height` are required output dimensions, each an even number between 2 and 4096. `target_fps` accepts 1 to 240 and defaults to 120.
 
-| 可选查询参数 | 范围 | 默认值 | 作用 |
+| Optional query parameter | Range | Default | Effect |
 |---|---|---|---|
-| `blend` | 0 到 1，含两端 | `0.5` | 混合时增强画面的占比。`0` 取直接缩放的原画面，`1` 取全部增强结果。 |
-| `crf` | 0 到 51 的整数 | `16` | H.264 编码质量。数值越低，压缩损失通常越少，文件通常越大。 |
+| `blend` | 0 to 1, inclusive | `0.5` | Share of the enhanced image in the blend. `0` keeps the plainly rescaled source, `1` uses the enhanced result only. |
+| `crf` | integer 0 to 51 | follows the service setting, usually x264 CRF 16 | Sets x264 quality explicitly. Lower values usually mean fewer compression artefacts and larger files. |
 
-请求同步等待，成功时返回 `200` 和 `video/mp4` 响应体，输入带音轨时一并编码为 AAC。多个调用方可以同时上传。视频通过预检后，按就绪顺序等待空闲 GPU 工作进程。增强结束即释放工作进程，结果可以边下载边处理下一个视频。客户端读取超时应覆盖排队和增强时间。`GET /health` 在增强期间仍可用，返回 `200` 和 `ok`。
+Requests are synchronous: a success returns `200` with a `video/mp4` body, and an audio track in the input is encoded as AAC. Several clients can upload concurrently. Once a video passes preflight it waits, in arrival order, for a free GPU worker. The worker is released when enhancement ends, so results can stream back while the next video starts. Client read timeouts must cover queueing plus enhancement. `GET /health` stays available during enhancement and returns `200` with `ok`.
 
-每个实例默认同时增强 1 个视频，额外接收 4 个请求。可在 Compose 的 `.env` 中设置 `ENHANCE_WORKERS` 和 `ENHANCE_QUEUE_SIZE`，再运行 `docker compose up -d` 生效。本机运行时也可设置同名环境变量。每个工作进程在所选 GPU 上加载自己的模型，并行数应按显存和视频尺寸设置。队列长度可以设为 `0`。
+Each instance enhances one video at a time by default and accepts four more requests. Set `ENHANCE_WORKERS` and `ENHANCE_QUEUE_SIZE` in the Compose `.env` and run `docker compose up -d` again to apply. The same environment variables work when running locally. Every worker loads its own models on each selected GPU, so size the parallelism from GPU memory and frame size. The queue length can be `0`.
 
-例如 `ENHANCE_WORKERS=2`、`ENHANCE_QUEUE_SIZE=4` 时，最多有 6 个请求处于上传、预检、排队、增强或等待开始回传的阶段。容量用满时，新请求返回 `429`，调用方可稍后重试。已开始回传的结果单独计数，此配置下最多同时回传 6 份。排队期间调用方需保持连接。
+With `ENHANCE_WORKERS=2` and `ENHANCE_QUEUE_SIZE=4`, up to six requests can be uploading, in preflight, queued, enhancing or waiting to start streaming back. When capacity is exhausted, new requests get `429` and callers can retry later. Results that have started streaming back are counted separately, so at most six can stream at once in this configuration. Callers must keep the connection open while queued.
 
-增强接口的错误响应为 `{"error":"..."}`。参数错误或空上传返回 `400`，上传连续 60 秒无数据返回 `408`，超出上传上限返回 `413`，Content-Type 不支持返回 `415`，视频预检失败返回 `422`，引擎执行失败返回 `500`。
+Errors from the enhancement endpoint look like `{"error":"..."}`: a bad parameter or empty upload returns `400`, 60 seconds without upload data returns `408`, exceeding the upload cap returns `413`, an unsupported Content-Type returns `415`, a failed preflight returns `422`, and an engine failure returns `500`.
 
-## 结果摘要
+## Results
 
-- decode：与原版 PyAV/torch 输出逐字节一致。
-- upscale：与 PyTorch 输出逐字节一致，主机峰值 RSS 约低 2.15×。
-- post：fused resize + blend，相对原版约 25×。
-- interp：RIFE native/JIT，1080p ×6 相对原版约 2.2–2.4×（阶段峰值）。
-- encode：单次对比输出 MP4 bit-identical；x264 多线程不保证重复运行字节一致。
-- 整链 1080p/120、1 秒：Python `15.265 s / 8216 MB` → Rust
-  `5.826 s / 1669 MB`（2.62× 更快，4.92× 更省主机内存，3 次中位数）。
-- 10 秒流式：Python `148.6 s / 72.3 GB` → Rust `49.2 s / 1.69 GB`。
-- 4K 1 秒：Python `42.89 s / 28.3 GB` → Rust `13.38 s / 2.68 GB`，输出 120 帧。
+The Python baseline is the original chain executed as a ComfyUI graph with `bl-video-enhance` nodes, not a bare PyTorch kernel benchmark. Measurement method and full data are in [docs/video-enhance-bench.md](docs/video-enhance-bench.md).
 
-## 文档
+- decode: byte-identical to the original PyAV/torch output.
+- upscale: byte-identical to PyTorch output, about 2.15x lower host peak RSS.
+- post: fused resize + blend, about 25x over the original.
+- interp: RIFE native/JIT, 1080p x6, about 2.2 to 2.4x over the original (stage peak).
+- encode: single-run comparison produces a bit-identical MP4; x264 with multiple threads is not guaranteed to repeat byte for byte.
+- Full chain, 1080p/120, 1 s: Python `15.265 s / 8216 MB` to Rust `5.826 s / 1669 MB` (2.62x faster, 4.92x less host memory, median of 3).
+- 10 s streaming: Python `148.6 s / 72.3 GB` to Rust `49.2 s / 1.69 GB`.
+- 4K 1 s: Python `42.89 s / 28.3 GB` to Rust `13.38 s / 2.68 GB`, 120 frames out.
+
+## Documentation
+
+Stage-by-stage notes live in `docs/` and are currently written in Chinese:
 
 - `docs/rust-decode-stage.md`
 - `docs/rust-upscale-stage.md`
@@ -134,9 +197,19 @@ curl --fail --show-error \
 - `docs/rust-chain-stage.md`
 - `docs/video-enhance-bench.md`
 
-## 已知边界
+The Python reference harness is described in `bench/README.md`.
 
-- 仍依赖 libtorch/cuDNN 和 ffmpeg C 库，不是零 C/CUDA 依赖的纯 Rust 实现。
-- x264 默认多线程，编码结果不保证重复运行字节一致；整链正确性用解码后 PSNR。
-- 流式 decode 需要已知总帧数（probe 的 `nb_frames` 或 `--limit-frames`）。
-- 异步 decode 与 chunk 计算重叠的版本出现过阻塞，已回退到稳定同步流式路径。
+## Known limits
+
+- Still depends on libtorch/cuDNN and the FFmpeg C libraries; this is not a pure Rust implementation with zero C/CUDA dependencies.
+- x264 is multi-threaded by default, so encodes are not guaranteed to be byte-identical across runs; chain correctness is checked with PSNR on the decoded result.
+- Streaming decode needs the total frame count up front (`nb_frames` from probe, or `--limit-frames`).
+- A version that overlapped asynchronous decode with chunk computation blocked and was reverted to the stable synchronous streaming path.
+
+## License
+
+Source is released under [MIT](LICENSE). Licences of third-party components (libtorch, CUDA, FFmpeg, x264) and the GPL obligations that apply when redistributing the Docker image are listed in [NOTICE](NOTICE).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development environment, build commands, pre-submit checks and PR conventions. Release history is in [CHANGELOG.md](CHANGELOG.md). Please report security issues privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
