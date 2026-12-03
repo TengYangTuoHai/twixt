@@ -19,7 +19,7 @@ decode -> RealESRGAN x2 upscale -> fused resize/blend post
 
 ## 版本管理
 
-正式发布统一使用 `主版本.次版本.修订号` 三段数字。当前版本 `0.1.2` 对应 Git 标签 `0.1.2` 和 Docker 镜像 `twixt:0.1.2`。后续修复递增修订号。
+正式发布统一使用 `主版本.次版本.修订号` 三段数字。当前版本 `0.1.3` 对应 Git 标签 `0.1.3` 和 Docker 镜像 `twixt:0.1.3`。后续修复递增修订号。
 
 发布时更新 `rust/Cargo.toml` 的包版本、`rust/Cargo.lock` 的引擎条目、`compose.yaml` 的镜像标签和 Dockerfile 的 `org.opencontainers.image.version`。在 GPU 主机验证 `docker compose exec api twixt --version` 和 `/health` 后，为该发布提交创建同号的 Git 附注标签。
 

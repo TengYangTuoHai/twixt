@@ -1,6 +1,6 @@
 [package]
 name = "twixt"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "Video enhancement chain in Rust: Real-ESRGAN upscale, RIFE frame interpolation, H.264 encode"
 build = "build.rs"

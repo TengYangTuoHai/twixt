@@ -40,7 +40,7 @@ body:
     attributes:
       label: 版本
       description: "`twixt --version`、torch 版本、ffmpeg 版本、Rust 版本。"
-      placeholder: twixt 0.1.2, torch 2.13.0+cu130, ffmpeg 7.1, rustc 1.99.1
+      placeholder: twixt 0.1.3, torch 2.13.0+cu130, ffmpeg 7.1, rustc 1.99.1
   - type: dropdown
     id: mode
     attributes:

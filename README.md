@@ -19,7 +19,7 @@ No Python at runtime; depends on libtorch/cuDNN and FFmpeg.
 
 ## Versioning
 
-Releases use `MAJOR.MINOR.PATCH`. The current version is `0.1.2`, matching the Git tag `0.1.2` and the Docker image `twixt:0.1.2`. Fixes bump the patch number.
+Releases use `MAJOR.MINOR.PATCH`. The current version is `0.1.3`, matching the Git tag `0.1.3` and the Docker image `twixt:0.1.3`. Fixes bump the patch number.
 
 When cutting a release, update the package version in `rust/Cargo.toml`, the engine entry in `rust/Cargo.lock`, the image tag in `compose.yaml` and `org.opencontainers.image.version` in the Dockerfile. After verifying `docker compose exec api twixt --version` and `/health` on a GPU host, create an annotated Git tag with the same number on the release commit.
 
