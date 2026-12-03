@@ -42,4 +42,4 @@
 [Unreleased]: https://github.com/TengYangTuoHai/twixt/compare/0.1.2...HEAD
 [0.1.2]: https://github.com/TengYangTuoHai/twixt/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/TengYangTuoHai/twixt/compare/0.1.0...0.1.1
-[0.1.0]: https://github.com/TengYangTuoHai/twixt/releases/tag/0.1.0
+[0.1.0]: https://github.com/TengYangTuoHai/twixt/commit/148109f3b8f9dbf19d7db3816951e01c34d6fd65
