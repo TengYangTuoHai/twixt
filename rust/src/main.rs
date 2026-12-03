@@ -26,15 +26,15 @@ const USAGE: &str = concat!(
     env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"), "
 
 Usage:
-  enhance-engine decode --input FILE [options]
-  enhance-engine upscale --input-f32 FILE --width W --height H --frames N --model WEIGHTS.pt [options]
-  enhance-engine resize --input-f32 FILE --src-width W --src-height H --width W2 --height H2 --frames N [options]
-  enhance-engine blend --original-f32 FILE --enhanced-f32 FILE --width W --height H --frames N [options]
-  enhance-engine post --original-f32 FILE --enhanced-f32 FILE --src-width W --src-height H --enhanced-width W2 --enhanced-height H2 --width W3 --height H3 --frames N [options]
-  enhance-engine interp --input-f32 FILE --width W --height H --frames N --multiplier M (--model WEIGHTS.pt | --jit MODULE.pt) [options]
-  enhance-engine encode --input-f32 FILE --width W --height H --frames N --fps FPS --output OUT.mp4 [options]
-  enhance-engine chain --input VIDEO --output OUT.mp4 --width W --height H --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt [options]
-  enhance-engine serve --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt [--bind 127.0.0.1:8080] [--gpu 0]
+  twixt decode --input FILE [options]
+  twixt upscale --input-f32 FILE --width W --height H --frames N --model WEIGHTS.pt [options]
+  twixt resize --input-f32 FILE --src-width W --src-height H --width W2 --height H2 --frames N [options]
+  twixt blend --original-f32 FILE --enhanced-f32 FILE --width W --height H --frames N [options]
+  twixt post --original-f32 FILE --enhanced-f32 FILE --src-width W --src-height H --enhanced-width W2 --enhanced-height H2 --width W3 --height H3 --frames N [options]
+  twixt interp --input-f32 FILE --width W --height H --frames N --multiplier M (--model WEIGHTS.pt | --jit MODULE.pt) [options]
+  twixt encode --input-f32 FILE --width W --height H --frames N --fps FPS --output OUT.mp4 [options]
+  twixt chain --input VIDEO --output OUT.mp4 --width W --height H --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt [options]
+  twixt serve --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt [--bind 127.0.0.1:8080] [--gpu 0|0,1,...]
 
 Options:
   --input, -i FILE       input video

@@ -1115,7 +1115,7 @@ fn parse_i64(value: &str, flag: &str) -> Result<i64, String> {
 
 fn print_usage() {
     println!(
-        "enhance-engine interp --input-f32 FILE --width W --height H --frames N \
+        "twixt interp --input-f32 FILE --width W --height H --frames N \
          --multiplier M (--model WEIGHTS.pt | --jit MODULE.pt) [--batch N] \
          [--no-jit-fuse] [--precision half|float] [--gpu N] [--nvml-index N] \
          [--repeat N] [--warmup] [--json FILE] [--dump-f32 FILE]"

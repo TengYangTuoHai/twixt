@@ -1,0 +1,321 @@
+{
+  "date": "2026-12-02",
+  "devices": {
+    "single": "host GPU 1",
+    "dual": "host GPUs 1,2",
+    "model": "NVIDIA RTX 6000D"
+  },
+  "input": {
+    "source": "2f94364958b863b949c4b605f92617de_raw.mp4",
+    "width": 1344,
+    "height": 768,
+    "fps": 24,
+    "frames": 98,
+    "audio": "AAC",
+    "4k_input_frame_limit": 48
+  },
+  "method": {
+    "timing": "wall clock around docker exec enhance-engine chain, including per-process initialization and final audio/video encoding",
+    "precision": "half",
+    "crf": 16,
+    "target_fps": 60,
+    "output_fps": 60,
+    "warmup": false,
+    "1080p_run_order": [
+      "single",
+      "dual",
+      "dual",
+      "single",
+      "single",
+      "dual"
+    ],
+    "4k_run_order": [
+      "single",
+      "dual",
+      "dual",
+      "single",
+      "single",
+      "dual"
+    ]
+  },
+  "benchmarks": {
+    "1080p60": {
+      "single": [
+        {
+          "wall_seconds": 24.024,
+          "engine_seconds": 22.997243,
+          "engine_peak_rss_mib": 1585.6,
+          "encoder_queue_wait_seconds": 0.0,
+          "encoder_finish_seconds": 0.473271,
+          "output_frames": 243,
+          "same_pid_seen_on_both_gpus": false
+        },
+        {
+          "wall_seconds": 23.787,
+          "engine_seconds": 22.705502,
+          "engine_peak_rss_mib": 1593.9,
+          "encoder_queue_wait_seconds": 0.0,
+          "encoder_finish_seconds": 0.478539,
+          "output_frames": 243,
+          "same_pid_seen_on_both_gpus": false
+        },
+        {
+          "wall_seconds": 23.687,
+          "engine_seconds": 22.577424,
+          "engine_peak_rss_mib": 1585.1,
+          "encoder_queue_wait_seconds": 0.0,
+          "encoder_finish_seconds": 0.443573,
+          "output_frames": 243,
+          "same_pid_seen_on_both_gpus": false
+        }
+      ],
+      "dual": [
+        {
+          "wall_seconds": 14.42,
+          "engine_seconds": 13.085381,
+          "engine_peak_rss_mib": 2286.0,
+          "encoder_queue_wait_seconds": 2.193894,
+          "encoder_finish_seconds": 0.486697,
+          "output_frames": 243,
+          "same_pid_seen_on_both_gpus": true
+        },
+        {
+          "wall_seconds": 14.26,
+          "engine_seconds": 13.146739,
+          "engine_peak_rss_mib": 2217.3,
+          "encoder_queue_wait_seconds": 1.657463,
+          "encoder_finish_seconds": 0.478455,
+          "output_frames": 243,
+          "same_pid_seen_on_both_gpus": true
+        },
+        {
+          "wall_seconds": 13.938,
+          "engine_seconds": 12.81946,
+          "engine_peak_rss_mib": 2060.4,
+          "encoder_queue_wait_seconds": 1.746983,
+          "encoder_finish_seconds": 0.447809,
+          "output_frames": 243,
+          "same_pid_seen_on_both_gpus": true
+        }
+      ],
+      "single_wall_median_seconds": 23.787,
+      "dual_wall_median_seconds": 14.26,
+      "speedup": 1.668,
+      "wall_time_reduction_percent": 40.1,
+      "comparison": {
+        "streams": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1920,
+            "height": 1080,
+            "r_frame_rate": "60/1",
+            "duration": "4.050000",
+            "nb_frames": "243"
+          },
+          {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "r_frame_rate": "0/0",
+            "duration": "4.064000",
+            "nb_frames": "128"
+          }
+        ],
+        "frames": 243,
+        "different_frames": 243,
+        "audio_matches": true,
+        "psnr_avg": "52.972329",
+        "psnr_min": "49.428469"
+      }
+    },
+    "4k60": {
+      "single": [
+        {
+          "wall_seconds": 34.584,
+          "engine_seconds": 33.458843,
+          "engine_peak_rss_mib": 2661.1,
+          "encoder_queue_wait_seconds": 5.304494,
+          "encoder_finish_seconds": 5.066555,
+          "output_frames": 120
+        },
+        {
+          "wall_seconds": 27.594,
+          "engine_seconds": 26.608539,
+          "engine_peak_rss_mib": 2592.9,
+          "encoder_queue_wait_seconds": 3.029603,
+          "encoder_finish_seconds": 2.886435,
+          "output_frames": 120
+        },
+        {
+          "wall_seconds": 33.52,
+          "engine_seconds": 32.474892,
+          "engine_peak_rss_mib": 2608.7,
+          "encoder_queue_wait_seconds": 5.374876,
+          "encoder_finish_seconds": 4.778355,
+          "output_frames": 120
+        }
+      ],
+      "dual": [
+        {
+          "wall_seconds": 30.562,
+          "engine_seconds": 29.25728,
+          "engine_peak_rss_mib": 2132.3,
+          "encoder_queue_wait_seconds": 9.965345,
+          "encoder_finish_seconds": 5.014999,
+          "output_frames": 120
+        },
+        {
+          "wall_seconds": 32.92,
+          "engine_seconds": 31.486266,
+          "engine_peak_rss_mib": 2088.8,
+          "encoder_queue_wait_seconds": 11.409334,
+          "encoder_finish_seconds": 4.898585,
+          "output_frames": 120
+        },
+        {
+          "wall_seconds": 29.006,
+          "engine_seconds": 27.796283,
+          "engine_peak_rss_mib": 2117.9,
+          "encoder_queue_wait_seconds": 8.387386,
+          "encoder_finish_seconds": 4.796199,
+          "output_frames": 120
+        }
+      ],
+      "single_wall_median_seconds": 33.52,
+      "dual_wall_median_seconds": 30.562,
+      "speedup": 1.097,
+      "wall_time_reduction_percent": 8.8,
+      "comparison": {
+        "streams": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 3840,
+            "height": 2160,
+            "r_frame_rate": "60/1",
+            "duration": "2.000000",
+            "nb_frames": "120"
+          },
+          {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "r_frame_rate": "0/0",
+            "duration": "1.984000",
+            "nb_frames": "63"
+          }
+        ],
+        "frames": 120,
+        "different_frames": 120,
+        "audio_matches": true,
+        "psnr_avg": "56.481239",
+        "psnr_min": "55.238348"
+      }
+    }
+  },
+  "checks": {
+    "fractionals-vs-fractionald": {
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 384,
+          "height": 224,
+          "r_frame_rate": "2997/50",
+          "duration": "0.700701",
+          "nb_frames": "42"
+        }
+      ],
+      "frames": 42,
+      "different_frames": 32,
+      "audio_matches": null,
+      "psnr_avg": "83.193705",
+      "psnr_min": "79.460273"
+    },
+    "downsamples-vs-downsampled": {
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 384,
+          "height": 224,
+          "r_frame_rate": "12/1",
+          "duration": "0.416667",
+          "nb_frames": "5"
+        }
+      ],
+      "frames": 5,
+      "different_frames": 0,
+      "audio_matches": null,
+      "psnr_avg": "inf",
+      "psnr_min": "inf"
+    },
+    "unknowns-vs-unknownd": {
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 384,
+          "height": 224,
+          "r_frame_rate": "95/1",
+          "duration": "0.463158",
+          "nb_frames": "44"
+        }
+      ],
+      "frames": 44,
+      "different_frames": 20,
+      "audio_matches": null,
+      "psnr_avg": "86.544502",
+      "psnr_min": "80.724925"
+    },
+    "single1-vs-api": {
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1920,
+          "height": 1080,
+          "r_frame_rate": "60/1",
+          "duration": "4.050000",
+          "nb_frames": "243"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "duration": "4.064000",
+          "nb_frames": "128"
+        }
+      ],
+      "frames": 243,
+      "different_frames": 243,
+      "audio_matches": true,
+      "psnr_avg": "53.098326",
+      "psnr_min": "49.861836"
+    },
+    "single1-vs-single2": {
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1920,
+          "height": 1080,
+          "r_frame_rate": "60/1",
+          "duration": "4.050000",
+          "nb_frames": "243"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "duration": "4.064000",
+          "nb_frames": "128"
+        }
+      ],
+      "frames": 243,
+      "different_frames": 243,
+      "audio_matches": true,
+      "psnr_avg": "53.159209",
+      "psnr_min": "49.775735"
+    }
+  }
+}

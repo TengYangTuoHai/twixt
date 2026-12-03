@@ -1,0 +1,15 @@
+services:
+  api:
+    image: ${MULTIGPU_IMAGE:-twixt:four-gpu-nvenc}
+    network_mode: bridge
+    environment:
+      ENHANCE_GPUS: "0,1,2,3"
+      ENHANCE_NVENC_CQ: "${ENHANCE_NVENC_CQ:-23}"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
+    deploy:
+      resources:
+        reservations:
+          devices: !override
+            - driver: nvidia
+              device_ids: ["4", "5", "6", "7"]
+              capabilities: [gpu]

@@ -8,6 +8,31 @@ use std::time::{Duration, Instant};
 
 use crate::metrics;
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum H264Encoder {
+    X264 { crf: i64 },
+    Nvenc { cq: u8, gpu: usize },
+}
+
+impl H264Encoder {
+    pub(crate) fn report_fields(self) -> String {
+        match self {
+            Self::X264 { crf } => format!(r#""encoder": "libx264", "crf": {crf}"#),
+            Self::Nvenc { cq, gpu } => format!(
+                r#""encoder": "h264_nvenc", "cq": {cq}, "encoder_gpu": {gpu}, "preset": "p5""#
+            ),
+        }
+    }
+}
+
+pub(crate) fn parse_nvenc_cq(value: &str) -> Result<u8, String> {
+    value
+        .parse::<u8>()
+        .ok()
+        .filter(|n| (1..=51).contains(n))
+        .ok_or_else(|| format!("NVENC CQ must be 1..51, got {value:?}"))
+}
+
 #[derive(Debug)]
 struct Args {
     input: String,
@@ -15,7 +40,7 @@ struct Args {
     height: i64,
     frames: i64,
     fps: f64,
-    crf: i64,
+    encoding: H264Encoder,
     output: String,
     audio_source: Option<String>,
     ffmpeg: String,
@@ -114,7 +139,7 @@ pub fn encode_frames(
         height,
         frames,
         fps,
-        crf,
+        encoding: H264Encoder::X264 { crf },
         output: output.to_string(),
         audio_source: audio_source.map(str::to_string),
         ffmpeg: ffmpeg.to_string(),
@@ -138,7 +163,7 @@ pub fn encode_frames_indexed(
     width: i64,
     height: i64,
     fps: f64,
-    crf: i64,
+    encoding: H264Encoder,
     output: &str,
     audio_source: Option<&str>,
     ffmpeg: &str,
@@ -157,7 +182,7 @@ pub fn encode_frames_indexed(
         height,
         frames: indices.len() as i64,
         fps,
-        crf,
+        encoding,
         output: output.to_string(),
         audio_source: audio_source.map(str::to_string),
         ffmpeg: ffmpeg.to_string(),
@@ -192,7 +217,7 @@ impl StreamEncoder {
         width: i64,
         height: i64,
         fps: f64,
-        crf: i64,
+        encoding: H264Encoder,
         output: &str,
         audio_source: Option<&str>,
         ffmpeg: &str,
@@ -219,7 +244,7 @@ impl StreamEncoder {
             .map_err(|e| format!("create temporary output for {}: {e}", output.display()))?
             .into_temp_path();
         let mut child =
-            spawn_video_encoder(width, height, fps, crf, &staged, audio_source, ffmpeg)?;
+            spawn_video_encoder(width, height, fps, encoding, &staged, audio_source, ffmpeg)?;
         let progress = child.stdout.take().unwrap();
         let progress_thread = thread::spawn(move || {
             let mut frames = None;
@@ -319,7 +344,8 @@ impl StreamEncoder {
 }
 
 enum EncoderMessage {
-    Frame(Vec<u8>),
+    Pooled(Vec<u8>),
+    Owned(Vec<u8>),
     Finish,
     Abort,
 }
@@ -337,27 +363,26 @@ impl AsyncEncoder {
         width: i64,
         height: i64,
         fps: f64,
-        crf: i64,
+        encoding: H264Encoder,
         output: &str,
         audio_source: Option<&str>,
         ffmpeg: &str,
         queue_depth: usize,
     ) -> Result<Self, String> {
-        let encoder = StreamEncoder::new(width, height, fps, crf, output, audio_source, ffmpeg)?;
+        let encoder =
+            StreamEncoder::new(width, height, fps, encoding, output, audio_source, ffmpeg)?;
         let frame_len = (width * height * 3) as usize;
         let queue_depth = queue_depth.max(1);
         let (tx, rx) = mpsc::sync_channel(queue_depth);
         let (free_tx, free_rx) = mpsc::channel();
-        for _ in 0..queue_depth {
-            free_tx
-                .send(vec![0u8; frame_len])
-                .map_err(|_| "initialize encoder buffer pool failed".to_string())?;
-        }
         let handle = thread::spawn(move || {
             let mut encoder = encoder;
             while let Ok(message) = rx.recv() {
                 match message {
-                    EncoderMessage::Frame(frame) => {
+                    EncoderMessage::Owned(frame) => {
+                        encoder.write_rgb24(&frame)?;
+                    }
+                    EncoderMessage::Pooled(frame) => {
                         encoder.write_rgb24(&frame)?;
                         let _ = free_tx.send(frame);
                     }
@@ -390,11 +415,26 @@ impl AsyncEncoder {
             .try_recv()
             .unwrap_or_else(|_| vec![0u8; self.frame_len]);
         buffer.copy_from_slice(frame);
+        self.send(EncoderMessage::Pooled(buffer))
+    }
+
+    pub fn write_owned_rgb24_frame(&mut self, frame: Vec<u8>) -> Result<Duration, String> {
+        if frame.len() != self.frame_len {
+            return Err(format!(
+                "expected {} RGB24 bytes, got {}",
+                self.frame_len,
+                frame.len()
+            ));
+        }
+        self.send(EncoderMessage::Owned(frame))
+    }
+
+    fn send(&mut self, message: EncoderMessage) -> Result<Duration, String> {
         let tx = self
             .tx
             .as_ref()
             .ok_or_else(|| "encoder already finished".to_string())?;
-        let message = match tx.try_send(EncoderMessage::Frame(buffer)) {
+        let message = match tx.try_send(message) {
             Ok(()) => return Ok(Duration::ZERO),
             Err(TrySendError::Full(message)) => message,
             Err(TrySendError::Disconnected(_)) => return Err(self.worker_error()),
@@ -463,7 +503,7 @@ fn encode_once(
         args.width,
         args.height,
         args.fps,
-        args.crf,
+        args.encoding,
         &args.output,
         args.audio_source.as_deref(),
         &args.ffmpeg,
@@ -493,14 +533,13 @@ fn spawn_video_encoder(
     width: i64,
     height: i64,
     fps: f64,
-    crf: i64,
+    encoding: H264Encoder,
     output: &Path,
     audio_source: Option<&str>,
     ffmpeg: &str,
 ) -> Result<Child, String> {
     let size = format!("{width}x{height}");
     let fps = fps.to_string();
-    let crf = crf.to_string();
     let mut command = Command::new(ffmpeg);
     command.args([
         "-v",
@@ -531,15 +570,25 @@ fn spawn_video_encoder(
     if let Some(audio) = audio_source {
         command.arg("-i").arg(audio);
     }
+    command.args(["-map", "0:v:0"]);
+    match encoding {
+        H264Encoder::X264 { crf } => {
+            command
+                .args(["-c:v", "libx264", "-crf"])
+                .arg(crf.to_string());
+        }
+        H264Encoder::Nvenc { cq, gpu } => {
+            command
+                .args(["-filter_threads", "8", "-c:v", "h264_nvenc", "-gpu"])
+                .arg(gpu.to_string())
+                .args(["-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq"])
+                .arg(cq.to_string())
+                .args(["-b:v", "0"]);
+        }
+    }
     command.args([
-        "-map",
-        "0:v:0",
-        "-c:v",
-        "libx264",
         "-pix_fmt",
         "yuv420p",
-        "-crf",
-        &crf,
         "-vf",
         "scale=out_color_matrix=bt709",
         "-color_range",
@@ -570,7 +619,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         height: 0,
         frames: 0,
         fps: 0.0,
-        crf: 16,
+        encoding: H264Encoder::X264 { crf: 16 },
         output: String::new(),
         audio_source: None,
         ffmpeg: "ffmpeg".to_string(),
@@ -593,7 +642,11 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--height" => args.height = parse_i64(&next()?, flag)?,
             "--frames" => args.frames = parse_i64(&next()?, flag)?,
             "--fps" => args.fps = parse_f64(&next()?, flag)?,
-            "--crf" => args.crf = parse_i64(&next()?, flag)?,
+            "--crf" => {
+                args.encoding = H264Encoder::X264 {
+                    crf: parse_i64(&next()?, flag)?,
+                }
+            }
             "--output" => args.output = next()?,
             "--audio-source" => args.audio_source = Some(next()?),
             "--ffmpeg" => args.ffmpeg = next()?,
@@ -634,7 +687,7 @@ fn parse_f64(value: &str, flag: &str) -> Result<f64, String> {
 
 fn print_usage() {
     println!(
-        "enhance-engine encode --input-f32 FILE --width W --height H --frames N \
+        "twixt encode --input-f32 FILE --width W --height H --frames N \
          --fps FPS --output OUT.mp4 [--crf N] [--audio-source FILE] [--ffmpeg PATH] \
          [--repeat N] [--json FILE]"
     );
@@ -663,9 +716,9 @@ fn report_json(args: &Args, baseline_rss_mb: f64, runs: &[RunReport]) -> String 
         args.fps
     ));
     out.push_str(&format!(
-        "  \"output\": {{\"path\": {}, \"crf\": {}, \"frames\": {}, \"bytes\": {}}},\n",
+        "  \"output\": {{\"path\": {}, {}, \"frames\": {}, \"bytes\": {}}},\n",
         json_string(&args.output),
-        args.crf,
+        args.encoding.report_fields(),
         runs.first().map(|r| r.frames).unwrap_or(0),
         runs.first().map(|r| r.output_bytes).unwrap_or(0)
     ));
@@ -725,10 +778,24 @@ mod tests {
     fn async_encoder_finishes_in_frame_order() {
         let dir = tempfile::tempdir().unwrap();
         let output = dir.path().join("ordered.mp4");
-        let mut encoder =
-            AsyncEncoder::new(8, 8, 4.0, 16, output.to_str().unwrap(), None, "ffmpeg", 2).unwrap();
-        for value in [0u8, 64, 128, 255] {
-            encoder.write_rgb24_frame(&[value; 8 * 8 * 3]).unwrap();
+        let mut encoder = AsyncEncoder::new(
+            8,
+            8,
+            4.0,
+            H264Encoder::X264 { crf: 16 },
+            output.to_str().unwrap(),
+            None,
+            "ffmpeg",
+            2,
+        )
+        .unwrap();
+        for (i, value) in [0u8, 64, 128, 255].into_iter().enumerate() {
+            let frame = vec![value; 8 * 8 * 3];
+            if i % 2 == 0 {
+                encoder.write_rgb24_frame(&frame).unwrap();
+            } else {
+                encoder.write_owned_rgb24_frame(frame).unwrap();
+            }
         }
         assert_eq!(encoder.finish().unwrap(), 4);
         let decoded = Command::new("ffmpeg")
@@ -763,7 +830,7 @@ mod tests {
             127,
             127,
             30.0,
-            16,
+            H264Encoder::X264 { crf: 16 },
             output.to_str().unwrap(),
             None,
             "ffmpeg",
@@ -808,14 +875,24 @@ mod tests {
             96,
             96,
             30.0,
-            16,
+            H264Encoder::X264 { crf: 16 },
             output,
             audio,
             "ffmpeg",
         )
         .unwrap();
         check_frames(count);
-        let mut encoder = AsyncEncoder::new(96, 96, 30.0, 16, output, audio, "ffmpeg", 1).unwrap();
+        let mut encoder = AsyncEncoder::new(
+            96,
+            96,
+            30.0,
+            H264Encoder::X264 { crf: 16 },
+            output,
+            audio,
+            "ffmpeg",
+            1,
+        )
+        .unwrap();
         let frame = vec![0; frame_len];
         for _ in 0..600 {
             encoder.write_rgb24_frame(&frame).unwrap();

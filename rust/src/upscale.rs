@@ -568,7 +568,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
 
 fn print_usage() {
     println!(
-        "enhance-engine upscale --input-f32 FILE --width W --height H --frames N --model WEIGHTS.pt\n\
+        "twixt upscale --input-f32 FILE --width W --height H --frames N --model WEIGHTS.pt\n\
          \n\
          Options:\n\
            --per-batch N        default 1\n\

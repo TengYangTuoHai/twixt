@@ -1,0 +1,919 @@
+{
+  "date": "2026-12-02",
+  "hardware": "ssh gpu, NVIDIA RTX 6000D, four visible devices, shared host, 128 logical CPUs",
+  "inputs": {
+    "short": {
+      "file": "input.mp4",
+      "sha256": "581173e90ab26579a4017a5940971056b8e5519e88f51848d4e16dffaed231bf",
+      "dimensions": "1344x768",
+      "fps": 24,
+      "frames_used": 48,
+      "audio": "AAC"
+    },
+    "full": {
+      "file": "2f94364958b863b949c4b605f92617de_raw.mp4",
+      "sha256": "9347b7e3d87f6169e39627e85cae395708534902b30ef897890d3f84222ac135",
+      "dimensions": "1344x768",
+      "fps": 24,
+      "frames_used": 360,
+      "audio": "AAC"
+    }
+  },
+  "method": {
+    "wall": "Host monotonic timer around docker exec enhance-engine chain, including fresh process and model initialization, FFmpeg encoding and mux, excluding docker cp and post-run verification. Concurrent jobs outside this experiment were not controlled. Old 2b/1b overlapped the test image build.",
+    "settings": {
+      "output": "3840x2160, 60 fps, H.264/yuv420p BT.709 + AAC",
+      "precision": "half",
+      "models": [
+        "real_esrgan_x2.pt",
+        "rife_v4.26.pt"
+      ],
+      "blend": 0.5,
+      "warmup": false,
+      "per_batch": 1,
+      "interp_batch": 3,
+      "chunk_frames_ceiling": 8,
+      "NVENC": "p5 / HQ / VBR CQ, no bitrate target; filter_threads=8; first selected GPU"
+    },
+    "short_run_order_excluding_pilots": [
+      "old4a",
+      "old1a",
+      "old2a",
+      "old4b",
+      "old4c",
+      "old2b",
+      "old1b",
+      "old2c",
+      "old1c",
+      "nv4a",
+      "nv2a",
+      "nv1a",
+      "x4a",
+      "nv1b",
+      "nv4b",
+      "nv2b",
+      "x4b",
+      "nv2c",
+      "nv1c",
+      "nv4c",
+      "x4c"
+    ],
+    "stages": "Encode enqueue includes queue wait. GPU worker timers overlap one another and the pipeline. Peak RSS is the main process only.",
+    "gpu_count": "Sampled nvidia-smi compute PIDs on host devices 4-7 and matched against the chain PID in docker top.",
+    "quality": "Decode both outputs in presentation order, verify identical stream fields and decoded PCM SHA-256, compare all video frames using FFmpeg PSNR. ref4 uses x264 CRF 0 on a separate optimized four-GPU model run."
+  },
+  "short": {
+    "previous_x264_crf16": {
+      "1": {
+        "host_gpus": [
+          4
+        ],
+        "runs": [
+          {
+            "label": "old1a",
+            "wall_seconds": 31.778,
+            "engine_seconds": 30.776742,
+            "inference_gpus_observed": 1,
+            "upscale_worker_seconds": 7.776145,
+            "post_worker_seconds": 1.62705,
+            "interp_worker_seconds": 9.136428,
+            "encode_enqueue_seconds": 7.222123,
+            "encode_queue_wait_seconds": 6.411079,
+            "encode_finish_seconds": 3.862922,
+            "peak_engine_rss_mib": 2533.8,
+            "output_frames": 120,
+            "output_bytes": 3108874
+          },
+          {
+            "label": "old1b",
+            "wall_seconds": 52.578,
+            "engine_seconds": 51.421659,
+            "inference_gpus_observed": 1,
+            "upscale_worker_seconds": 7.935455,
+            "post_worker_seconds": 1.681215,
+            "interp_worker_seconds": 9.423191,
+            "encode_enqueue_seconds": 23.260763,
+            "encode_queue_wait_seconds": 22.420417,
+            "encode_finish_seconds": 7.969392,
+            "peak_engine_rss_mib": 2574.8,
+            "output_frames": 120,
+            "output_bytes": 3114192
+          },
+          {
+            "label": "old1c",
+            "wall_seconds": 22.172,
+            "engine_seconds": 21.174781,
+            "inference_gpus_observed": 1,
+            "upscale_worker_seconds": 8.02492,
+            "post_worker_seconds": 1.57957,
+            "interp_worker_seconds": 8.687291,
+            "encode_enqueue_seconds": 0.80572,
+            "encode_queue_wait_seconds": 0.0,
+            "encode_finish_seconds": 1.034226,
+            "peak_engine_rss_mib": 2501.3,
+            "output_frames": 120,
+            "output_bytes": 3105805
+          }
+        ],
+        "median_wall_seconds": 31.778
+      },
+      "2": {
+        "host_gpus": [
+          4,
+          5
+        ],
+        "runs": [
+          {
+            "label": "old2a",
+            "wall_seconds": 25.859,
+            "engine_seconds": 24.556807,
+            "inference_gpus_observed": 2,
+            "upscale_worker_seconds": 8.379304,
+            "post_worker_seconds": 10.071188,
+            "interp_worker_seconds": 12.9028,
+            "encode_enqueue_seconds": 2.574759,
+            "encode_queue_wait_seconds": 1.371315,
+            "encode_finish_seconds": 4.412412,
+            "peak_engine_rss_mib": 2151.2,
+            "output_frames": 120,
+            "output_bytes": 3108989
+          },
+          {
+            "label": "old2b",
+            "wall_seconds": 57.534,
+            "engine_seconds": 56.317702,
+            "inference_gpus_observed": 2,
+            "upscale_worker_seconds": 8.974391,
+            "post_worker_seconds": 11.148929,
+            "interp_worker_seconds": 12.379023,
+            "encode_enqueue_seconds": 43.773654,
+            "encode_queue_wait_seconds": 42.44596,
+            "encode_finish_seconds": 7.71086,
+            "peak_engine_rss_mib": 2147.7,
+            "output_frames": 120,
+            "output_bytes": 3112676
+          },
+          {
+            "label": "old2c",
+            "wall_seconds": 24.593,
+            "engine_seconds": 23.313975,
+            "inference_gpus_observed": 2,
+            "upscale_worker_seconds": 8.677423,
+            "post_worker_seconds": 10.744885,
+            "interp_worker_seconds": 12.615238,
+            "encode_enqueue_seconds": 6.247116,
+            "encode_queue_wait_seconds": 4.831685,
+            "encode_finish_seconds": 1.316028,
+            "peak_engine_rss_mib": 2147.6,
+            "output_frames": 120,
+            "output_bytes": 3114065
+          }
+        ],
+        "median_wall_seconds": 25.859
+      },
+      "4": {
+        "host_gpus": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "runs": [
+          {
+            "label": "old4a",
+            "wall_seconds": 43.002,
+            "engine_seconds": 41.451925,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.696061,
+            "post_worker_seconds": 9.791945,
+            "interp_worker_seconds": 12.574871,
+            "encode_enqueue_seconds": 33.338909,
+            "encode_queue_wait_seconds": 32.039154,
+            "encode_finish_seconds": 4.657753,
+            "peak_engine_rss_mib": 3090.5,
+            "output_frames": 120,
+            "output_bytes": 3108704
+          },
+          {
+            "label": "old4b",
+            "wall_seconds": 15.373,
+            "engine_seconds": 13.987094,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.479043,
+            "post_worker_seconds": 9.465608,
+            "interp_worker_seconds": 13.590152,
+            "encode_enqueue_seconds": 1.691845,
+            "encode_queue_wait_seconds": 0.515931,
+            "encode_finish_seconds": 2.956681,
+            "peak_engine_rss_mib": 2930.3,
+            "output_frames": 120,
+            "output_bytes": 3110069
+          },
+          {
+            "label": "old4c",
+            "wall_seconds": 15.329,
+            "engine_seconds": 13.860003,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.270533,
+            "post_worker_seconds": 10.05251,
+            "interp_worker_seconds": 13.538276,
+            "encode_enqueue_seconds": 1.587052,
+            "encode_queue_wait_seconds": 0.416497,
+            "encode_finish_seconds": 2.672354,
+            "peak_engine_rss_mib": 2813.4,
+            "output_frames": 120,
+            "output_bytes": 3109200
+          }
+        ],
+        "median_wall_seconds": 15.373
+      }
+    },
+    "optimized_x264_crf16": {
+      "4": {
+        "host_gpus": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "runs": [
+          {
+            "label": "x4a",
+            "wall_seconds": 12.341,
+            "engine_seconds": 10.84578,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.356159,
+            "post_worker_seconds": 9.958529,
+            "interp_worker_seconds": 12.930011,
+            "encode_enqueue_seconds": 1.428959,
+            "encode_queue_wait_seconds": 1.417472,
+            "encode_finish_seconds": 1.207685,
+            "peak_engine_rss_mib": 2563.5,
+            "output_frames": 120,
+            "output_bytes": 3110618
+          },
+          {
+            "label": "x4b",
+            "wall_seconds": 11.186,
+            "engine_seconds": 9.973404,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.201495,
+            "post_worker_seconds": 8.725095,
+            "interp_worker_seconds": 12.266789,
+            "encode_enqueue_seconds": 1.017166,
+            "encode_queue_wait_seconds": 0.987528,
+            "encode_finish_seconds": 1.116018,
+            "peak_engine_rss_mib": 2606.5,
+            "output_frames": 120,
+            "output_bytes": 3105744
+          },
+          {
+            "label": "x4c",
+            "wall_seconds": 13.391,
+            "engine_seconds": 12.10907,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 10.260636,
+            "post_worker_seconds": 11.238986,
+            "interp_worker_seconds": 14.925651,
+            "encode_enqueue_seconds": 1.627244,
+            "encode_queue_wait_seconds": 1.5969,
+            "encode_finish_seconds": 1.345499,
+            "peak_engine_rss_mib": 2634.5,
+            "output_frames": 120,
+            "output_bytes": 3114932
+          }
+        ],
+        "median_wall_seconds": 12.341
+      }
+    },
+    "optimized_nvenc_cq23": {
+      "1": {
+        "host_gpus": [
+          4
+        ],
+        "runs": [
+          {
+            "label": "nv1a",
+            "wall_seconds": 21.276,
+            "engine_seconds": 20.320358,
+            "inference_gpus_observed": 1,
+            "upscale_worker_seconds": 7.720391,
+            "post_worker_seconds": 1.59378,
+            "interp_worker_seconds": 8.958728,
+            "encode_enqueue_seconds": 0.71055,
+            "encode_queue_wait_seconds": 0.0,
+            "encode_finish_seconds": 0.358446,
+            "peak_engine_rss_mib": 2471.4,
+            "output_frames": 120,
+            "output_bytes": 2507339
+          },
+          {
+            "label": "nv1b",
+            "wall_seconds": 21.322,
+            "engine_seconds": 20.412242,
+            "inference_gpus_observed": 1,
+            "upscale_worker_seconds": 7.662045,
+            "post_worker_seconds": 1.593171,
+            "interp_worker_seconds": 8.86114,
+            "encode_enqueue_seconds": 0.72476,
+            "encode_queue_wait_seconds": 0.0,
+            "encode_finish_seconds": 0.504773,
+            "peak_engine_rss_mib": 2556.5,
+            "output_frames": 120,
+            "output_bytes": 2506485
+          },
+          {
+            "label": "nv1c",
+            "wall_seconds": 21.237,
+            "engine_seconds": 20.173097,
+            "inference_gpus_observed": 1,
+            "upscale_worker_seconds": 7.850303,
+            "post_worker_seconds": 1.497018,
+            "interp_worker_seconds": 8.691573,
+            "encode_enqueue_seconds": 0.718904,
+            "encode_queue_wait_seconds": 0.0,
+            "encode_finish_seconds": 0.440259,
+            "peak_engine_rss_mib": 2584.3,
+            "output_frames": 120,
+            "output_bytes": 2506766
+          }
+        ],
+        "median_wall_seconds": 21.276
+      },
+      "2": {
+        "host_gpus": [
+          4,
+          5
+        ],
+        "runs": [
+          {
+            "label": "nv2a",
+            "wall_seconds": 17.296,
+            "engine_seconds": 16.022118,
+            "inference_gpus_observed": 2,
+            "upscale_worker_seconds": 8.0554,
+            "post_worker_seconds": 8.867685,
+            "interp_worker_seconds": 11.600563,
+            "encode_enqueue_seconds": 1.147615,
+            "encode_queue_wait_seconds": 1.137579,
+            "encode_finish_seconds": 0.45505,
+            "peak_engine_rss_mib": 1939.2,
+            "output_frames": 120,
+            "output_bytes": 2508526
+          },
+          {
+            "label": "nv2b",
+            "wall_seconds": 18.281,
+            "engine_seconds": 17.061386,
+            "inference_gpus_observed": 2,
+            "upscale_worker_seconds": 8.06845,
+            "post_worker_seconds": 9.403499,
+            "interp_worker_seconds": 12.237737,
+            "encode_enqueue_seconds": 1.389145,
+            "encode_queue_wait_seconds": 1.375812,
+            "encode_finish_seconds": 0.522579,
+            "peak_engine_rss_mib": 1934.4,
+            "output_frames": 120,
+            "output_bytes": 2507285
+          },
+          {
+            "label": "nv2c",
+            "wall_seconds": 16.687,
+            "engine_seconds": 15.605417,
+            "inference_gpus_observed": 2,
+            "upscale_worker_seconds": 7.939821,
+            "post_worker_seconds": 8.332376,
+            "interp_worker_seconds": 11.35846,
+            "encode_enqueue_seconds": 0.906582,
+            "encode_queue_wait_seconds": 0.89537,
+            "encode_finish_seconds": 0.612192,
+            "peak_engine_rss_mib": 1918.1,
+            "output_frames": 120,
+            "output_bytes": 2504546
+          }
+        ],
+        "median_wall_seconds": 17.296
+      },
+      "4": {
+        "host_gpus": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "runs": [
+          {
+            "label": "nv4a",
+            "wall_seconds": 11.42,
+            "engine_seconds": 10.001473,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.413031,
+            "post_worker_seconds": 9.348847,
+            "interp_worker_seconds": 13.329399,
+            "encode_enqueue_seconds": 1.186948,
+            "encode_queue_wait_seconds": 1.164837,
+            "encode_finish_seconds": 0.314238,
+            "peak_engine_rss_mib": 2431.8,
+            "output_frames": 120,
+            "output_bytes": 2506552
+          },
+          {
+            "label": "nv4b",
+            "wall_seconds": 10.964,
+            "engine_seconds": 9.613103,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.212522,
+            "post_worker_seconds": 8.721754,
+            "interp_worker_seconds": 12.850269,
+            "encode_enqueue_seconds": 1.334627,
+            "encode_queue_wait_seconds": 1.324686,
+            "encode_finish_seconds": 0.422697,
+            "peak_engine_rss_mib": 2631.3,
+            "output_frames": 120,
+            "output_bytes": 2506430
+          },
+          {
+            "label": "nv4c",
+            "wall_seconds": 11.712,
+            "engine_seconds": 10.185999,
+            "inference_gpus_observed": 4,
+            "upscale_worker_seconds": 9.176092,
+            "post_worker_seconds": 10.12291,
+            "interp_worker_seconds": 13.064145,
+            "encode_enqueue_seconds": 1.065853,
+            "encode_queue_wait_seconds": 1.057122,
+            "encode_finish_seconds": 0.418838,
+            "peak_engine_rss_mib": 2612.2,
+            "output_frames": 120,
+            "output_bytes": 2507540
+          }
+        ],
+        "median_wall_seconds": 11.42
+      }
+    }
+  },
+  "long_nvenc_cq23": [
+    {
+      "label": "long1",
+      "wall_seconds": 135.467,
+      "engine_seconds": 134.587917,
+      "inference_gpus_observed": 1,
+      "upscale_worker_seconds": 54.613576,
+      "post_worker_seconds": 10.246926,
+      "interp_worker_seconds": 61.394982,
+      "encode_enqueue_seconds": 4.156225,
+      "encode_queue_wait_seconds": 0.0,
+      "encode_finish_seconds": 0.465049,
+      "peak_engine_rss_mib": 2734.4,
+      "output_frames": 900,
+      "output_bytes": 35744745
+    },
+    {
+      "label": "long4",
+      "wall_seconds": 62.158,
+      "engine_seconds": 60.844453,
+      "inference_gpus_observed": 4,
+      "upscale_worker_seconds": 55.726451,
+      "post_worker_seconds": 68.509588,
+      "interp_worker_seconds": 97.926665,
+      "encode_enqueue_seconds": 16.358416,
+      "encode_queue_wait_seconds": 16.343944,
+      "encode_finish_seconds": 0.461425,
+      "peak_engine_rss_mib": 2716.1,
+      "output_frames": 900,
+      "output_bytes": 35767527
+    }
+  ],
+  "comparisons": {
+    "http60_nvenc_http60_x264": {
+      "a": "http60_nvenc",
+      "b": "http60_x264",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "0.500000",
+          "nb_frames": "30"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "0.480000",
+          "nb_frames": "16"
+        }
+      ],
+      "a_bytes": 339700,
+      "b_bytes": 431463,
+      "compared_frames": 30,
+      "decoded_audio_sha256": "SHA256=126d53bca4ab0e28510900107b7ed0abe55383bbfbbc96b0a3c776b4c26bffd5",
+      "psnr_avg_db": "59.504302",
+      "psnr_min_db": "58.292711"
+    },
+    "long1_long4": {
+      "a": "long1",
+      "b": "long4",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "15.000000",
+          "nb_frames": "900"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "14.976000",
+          "nb_frames": "469"
+        }
+      ],
+      "a_bytes": 35744745,
+      "b_bytes": 35767527,
+      "compared_frames": 900,
+      "decoded_audio_sha256": "SHA256=f11d818caff627b55e9690bad5d96ce3f5323300f4d8edadb716897f5af61a75",
+      "psnr_avg_db": "56.548546",
+      "psnr_min_db": "53.838175"
+    },
+    "nv1a_nv4a": {
+      "a": "nv1a",
+      "b": "nv4a",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 2507339,
+      "b_bytes": 2506552,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "58.870132",
+      "psnr_min_db": "57.781829"
+    },
+    "nv2a_nv4a": {
+      "a": "nv2a",
+      "b": "nv4a",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 2508526,
+      "b_bytes": 2506552,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "58.874137",
+      "psnr_min_db": "57.787899"
+    },
+    "old4a_nv4a": {
+      "a": "old4a",
+      "b": "nv4a",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 3108704,
+      "b_bytes": 2506552,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "56.339782",
+      "psnr_min_db": "55.286736"
+    },
+    "ref4_nv16": {
+      "a": "ref4",
+      "b": "nv16",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 62676593,
+      "b_bytes": 8504864,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "58.540735",
+      "psnr_min_db": "57.067974"
+    },
+    "ref4_nv4a": {
+      "a": "ref4",
+      "b": "nv4a",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 62676593,
+      "b_bytes": 2506552,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "57.002241",
+      "psnr_min_db": "55.749789"
+    },
+    "ref4_old4a": {
+      "a": "ref4",
+      "b": "old4a",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 62676593,
+      "b_bytes": 3108704,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "56.046454",
+      "psnr_min_db": "54.849219"
+    },
+    "ref4_x4a": {
+      "a": "ref4",
+      "b": "x4a",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "color_range": "tv",
+          "color_space": "bt709",
+          "color_transfer": "bt709",
+          "color_primaries": "bt709",
+          "r_frame_rate": "60/1",
+          "start_time": "0.000000",
+          "duration": "2.000000",
+          "nb_frames": "120"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "r_frame_rate": "0/0",
+          "start_time": "0.000000",
+          "duration": "1.984000",
+          "nb_frames": "63"
+        }
+      ],
+      "a_bytes": 62676593,
+      "b_bytes": 3110618,
+      "compared_frames": 120,
+      "decoded_audio_sha256": "SHA256=875c383bd00dea053796d1a86fbf53722470dbd524835956863ec0e6ad8d5e25",
+      "psnr_avg_db": "56.048478",
+      "psnr_min_db": "54.791202"
+    }
+  },
+  "http_98_source_frames": {},
+  "edges": {
+    "repeat1": {
+      "gpus": [
+        1
+      ],
+      "encoder": "libx264",
+      "frames": 28,
+      "distinct_source_frame_starts": [
+        0,
+        2,
+        6,
+        10,
+        14,
+        18,
+        22
+      ]
+    },
+    "repeat2": {
+      "gpus": [
+        1,
+        0
+      ],
+      "encoder": "libx264",
+      "frames": 28,
+      "distinct_source_frame_starts": [
+        0,
+        2,
+        6,
+        10,
+        14,
+        18,
+        22
+      ]
+    },
+    "nvenc_indexed": {
+      "gpus": [
+        2
+      ],
+      "encoder": "h264_nvenc",
+      "frames": 3,
+      "encoder_gpu": 2
+    }
+  },
+  "tests": "10 passed, 0 failed",
+  "http_30_frames_at_60fps": {
+    "http60_nvenc": {
+      "status": 200,
+      "wall_seconds": 4.935,
+      "encoder": "h264_nvenc",
+      "gpus": "0,1,2,3",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "60/1",
+          "duration": "0.500000",
+          "nb_frames": "30"
+        },
+        {
+          "codec_name": "aac",
+          "r_frame_rate": "0/0",
+          "duration": "0.480000",
+          "nb_frames": "16"
+        }
+      ]
+    },
+    "http60_x264": {
+      "status": 200,
+      "wall_seconds": 16.748,
+      "encoder": "libx264",
+      "gpus": "0,1,2,3",
+      "streams": [
+        {
+          "codec_name": "h264",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "60/1",
+          "duration": "0.500000",
+          "nb_frames": "30"
+        },
+        {
+          "codec_name": "aac",
+          "r_frame_rate": "0/0",
+          "duration": "0.480000",
+          "nb_frames": "16"
+        }
+      ]
+    }
+  },
+  "http_contention": {
+    "initial_four_gpu_98_frame_request": "HTTP 500 from CUDA OOM on logical GPU 3 (host GPU 7). At the failing allocation 97.81 MiB were free; external workloads were left running.",
+    "temporary_three_gpu_check": "On the same image, a temporary internal HTTP listener using GPUs 4,5,6 returned 200 on the 98-frame input; NVENC CQ 23.",
+    "three_gpu_streams": [
+      {
+        "codec_name": "h264",
+        "r_frame_rate": "60/1",
+        "duration": "4.050000",
+        "nb_frames": "243"
+      },
+      {
+        "codec_name": "aac",
+        "r_frame_rate": "0/0",
+        "duration": "4.064000",
+        "nb_frames": "128"
+      }
+    ],
+    "sampled_vram_mib_on_three_gpu_check": {
+      "engine_each_gpu": 7488,
+      "additional_ffmpeg_on_first_gpu": 991
+    }
+  }
+}

@@ -801,21 +801,21 @@ fn default_workers() -> usize {
 
 fn print_resize_usage() {
     println!(
-        "enhance-engine resize --input-f32 FILE --src-width W --src-height H \
+        "twixt resize --input-f32 FILE --src-width W --src-height H \
          --width W2 --height H2 --frames N [--repeat N] [--workers N] [--json FILE] [--dump-f32 FILE]"
     );
 }
 
 fn print_blend_usage() {
     println!(
-        "enhance-engine blend --original-f32 FILE --enhanced-f32 FILE \
+        "twixt blend --original-f32 FILE --enhanced-f32 FILE \
          --src-width W --src-height H --width W2 --height H2 --frames N [--factor F] [--repeat N] [--workers N]"
     );
 }
 
 fn print_post_usage() {
     println!(
-        "enhance-engine post --original-f32 FILE --enhanced-f32 FILE \
+        "twixt post --original-f32 FILE --enhanced-f32 FILE \
          --src-width W --src-height H --enhanced-width W2 --enhanced-height H2 \
          --width W3 --height H3 --frames N [--factor F] [--repeat N] [--workers N]"
     );

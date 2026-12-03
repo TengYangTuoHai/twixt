@@ -494,7 +494,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let input = std::env::temp_dir().join(format!(
-            "enhance-engine-rgb24-stream-{}-{nonce}.mp4",
+            "twixt-rgb24-stream-{}-{nonce}.mp4",
             std::process::id()
         ));
         let status = Command::new("ffmpeg")

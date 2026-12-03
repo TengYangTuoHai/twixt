@@ -1,0 +1,14 @@
+services:
+  api:
+    image: ${MULTIGPU_IMAGE:-twixt:multigpu}
+    environment:
+      ENHANCE_GPUS: "0,1"
+      ENHANCE_NVENC_CQ:
+      NVIDIA_DRIVER_CAPABILITIES:
+    deploy:
+      resources:
+        reservations:
+          devices: !override
+            - driver: nvidia
+              device_ids: ["${GPU_DEVICE_1:-1}", "${GPU_DEVICE_2:-2}"]
+              capabilities: [gpu]

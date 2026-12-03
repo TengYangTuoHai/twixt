@@ -18,16 +18,17 @@ use tokio::process::Command;
 use tokio::sync::Semaphore;
 use tokio_util::io::ReaderStream;
 
-const USAGE: &str = "enhance-engine serve --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt \
-    [--bind 127.0.0.1:8080] [--gpu 0]\n\
-    Environment: ENHANCE_WORKERS (default 1), ENHANCE_QUEUE_SIZE (default 4)";
+const USAGE: &str = "twixt serve --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt \
+    [--bind 127.0.0.1:8080] [--gpu 0|0,1,...]\n\
+    Environment: ENHANCE_GPUS (default 0), ENHANCE_NVENC_CQ (1..51, default x264), ENHANCE_WORKERS (default 1), ENHANCE_QUEUE_SIZE (default 4)";
 const MAX_UPLOAD: u64 = 1024 * 1024 * 1024;
 
 struct Server {
     executable: PathBuf,
     upscale_model: PathBuf,
     interp_model: PathBuf,
-    gpu: usize,
+    gpus: String,
+    nvenc_cq: Option<u8>,
     admission: Semaphore,
     workers: Semaphore,
     downloads: Arc<Semaphore>,
@@ -71,7 +72,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
     let mut bind: SocketAddr = ([127, 0, 0, 1], 8080).into();
     let mut upscale_model = None;
     let mut interp_model = None;
-    let mut gpu = 0;
+    let mut gpus = std::env::var("ENHANCE_GPUS").unwrap_or_else(|_| "0".into());
     let mut args = argv.iter();
     while let Some(flag) = args.next() {
         let mut value = || {
@@ -84,11 +85,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|e| format!("invalid --bind: {e}"))?
             }
-            "--gpu" => {
-                gpu = value()?
-                    .parse()
-                    .map_err(|e| format!("invalid --gpu: {e}"))?
-            }
+            "--gpu" => gpus = value()?.to_owned(),
             "--upscale-model" => upscale_model = Some(PathBuf::from(value()?)),
             "--interp-model" => interp_model = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
@@ -98,6 +95,11 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
             _ => return Err(format!("unknown option {flag}\n{USAGE}")),
         }
     }
+    crate::pipeline::parse_gpu_list(&gpus)?;
+    let nvenc_cq = std::env::var("ENHANCE_NVENC_CQ")
+        .ok()
+        .map(|value| crate::encode::parse_nvenc_cq(&value))
+        .transpose()?;
     let workers = env_count("ENHANCE_WORKERS", 1)?;
     let queue_size = env_count("ENHANCE_QUEUE_SIZE", 4)?;
     if workers == 0 {
@@ -111,7 +113,8 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         executable: std::env::current_exe().map_err(|e| e.to_string())?,
         upscale_model: upscale_model.ok_or(USAGE)?,
         interp_model: interp_model.ok_or(USAGE)?,
-        gpu,
+        gpus,
+        nvenc_cq,
         admission: Semaphore::new(capacity),
         workers: Semaphore::new(workers),
         downloads: Arc::new(Semaphore::new(capacity)),
@@ -142,7 +145,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
                 .with_state(Arc::new(server));
             let listener = tokio::net::TcpListener::bind(bind).await?;
             eprintln!(
-                "enhance-engine listening on http://{} (workers={workers}, queue_size={queue_size})",
+                "twixt listening on http://{} (workers={workers}, queue_size={queue_size})",
                 listener.local_addr()?
             );
             axum::serve(listener, app).await
@@ -247,7 +250,7 @@ async fn enhance(
         .arg("--interp-model")
         .arg(&server.interp_model)
         .arg("--gpu")
-        .arg(server.gpu.to_string())
+        .arg(&server.gpus)
         .arg("--width")
         .arg(options.width.to_string())
         .arg("--height")
@@ -258,6 +261,8 @@ async fn enhance(
     }
     if let Some(crf) = options.crf {
         command.arg("--crf").arg(crf.to_string());
+    } else if let Some(cq) = server.nvenc_cq {
+        command.arg("--nvenc-cq").arg(cq.to_string());
     }
     let status = command
         .stdin(Stdio::null())
@@ -341,13 +346,21 @@ mod tests {
             .success());
         let bytes = std::fs::read(input).unwrap();
         let executable = dir.path().join("copy-video");
-        std::fs::write(&executable, "#!/bin/sh\ncp \"$3\" \"$5\"\n").unwrap();
+        std::fs::write(
+            &executable,
+            r#"#!/bin/sh
+[ "${10}" = "--gpu" ] && [ "${11}" = "0,1" ] || exit 1
+cp "$3" "$5"
+"#,
+        )
+        .unwrap();
         std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
         let server = Arc::new(Server {
             executable,
             upscale_model: PathBuf::new(),
             interp_model: PathBuf::new(),
-            gpu: 0,
+            nvenc_cq: None,
+            gpus: "0,1".into(),
             admission: Semaphore::new(2),
             workers: Semaphore::new(1),
             downloads: Arc::new(Semaphore::new(2)),

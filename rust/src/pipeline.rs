@@ -1,3 +1,5 @@
+mod multi_gpu;
+
 use std::fs;
 use std::time::{Duration, Instant};
 
@@ -23,8 +25,8 @@ struct Args {
     interp_batch: i64,
     precision: String,
     blend: f32,
-    crf: i64,
-    gpu: usize,
+    encoding: encode::H264Encoder,
+    gpus: Vec<usize>,
     workers: usize,
     decode_threads: Option<usize>,
     limit_frames: usize,
@@ -57,11 +59,19 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         _ => ratio.ceil(),
     }
     .clamp(1.0, 16.0) as i64;
+    let output_fps = args.output_fps.unwrap_or(if multiplier > 1 {
+        args.target_fps
+    } else {
+        source_fps
+    });
+    if args.gpus.len() > 1 {
+        return multi_gpu::run(&args, &info, multiplier, output_fps);
+    }
     let load_upscale = || {
         upscale::UpscaleRunner::new(
             &args.upscale_model,
             &args.precision,
-            args.gpu,
+            args.gpus[0],
             args.upscale_channels_last,
         )
     };
@@ -80,7 +90,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
                 args.height,
                 &args.interp_model,
                 &args.precision,
-                args.gpu,
+                args.gpus[0],
             )?;
             runner.warmup(batch)?;
             Some(runner)
@@ -95,11 +105,6 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
     metrics::reset_peak_rss();
     let baseline_rss = metrics::read_status().0;
     let total_started = Instant::now();
-    let output_fps = args.output_fps.unwrap_or(if multiplier > 1 {
-        args.target_fps
-    } else {
-        source_fps
-    });
     let known_frames = if args.limit_frames > 0 {
         info.nb_frames
             .map(|n| (n as usize).min(args.limit_frames))
@@ -118,7 +123,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
                 args.height,
                 &args.interp_model,
                 &args.precision,
-                args.gpu,
+                args.gpus[0],
             )
         })?;
         let (
@@ -223,7 +228,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
                 args.height,
                 &args.interp_model,
                 &args.precision,
-                args.gpu,
+                args.gpus[0],
             )
         })?;
         let ChunkReport {
@@ -339,7 +344,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
             batch,
             &args.interp_model,
             &args.precision,
-            args.gpu,
+            args.gpus[0],
             true,
         )?
     } else {
@@ -373,7 +378,7 @@ pub fn run_cli(argv: &[String]) -> Result<(), String> {
         args.width,
         args.height,
         output_fps,
-        args.crf,
+        args.encoding,
         &args.output,
         audio_source,
         &args.ffmpeg,
@@ -463,6 +468,34 @@ struct ChunkReport {
     output_bytes: u64,
 }
 
+fn upscale_post(
+    args: &Args,
+    runner: &upscale::UpscaleRunner,
+    src: &[u8],
+    frames: i64,
+    width: i64,
+    height: i64,
+) -> Result<(Vec<f32>, f64, f64), String> {
+    let started = Instant::now();
+    let (enhanced, enh_w, enh_h) = runner.run_rgb24(src, width, height, frames, args.per_batch)?;
+    let upscale_seconds = started.elapsed().as_secs_f64();
+    let started = Instant::now();
+    let post = post::post_rgb24_frames(
+        src,
+        &enhanced,
+        frames as usize,
+        width as usize,
+        height as usize,
+        enh_w as usize,
+        enh_h as usize,
+        args.width as usize,
+        args.height as usize,
+        args.blend,
+        args.workers,
+    )?;
+    Ok((post, upscale_seconds, started.elapsed().as_secs_f64()))
+}
+
 struct ChunkProcessor<'a> {
     args: &'a Args,
     encoder: encode::AsyncEncoder,
@@ -502,7 +535,7 @@ impl<'a> ChunkProcessor<'a> {
             args.width,
             args.height,
             output_fps,
-            args.crf,
+            args.encoding,
             &args.output,
             audio_source,
             &args.ffmpeg,
@@ -534,27 +567,16 @@ impl<'a> ChunkProcessor<'a> {
         src_h: i64,
         multiplier: i64,
     ) -> Result<(), String> {
-        let started = Instant::now();
-        let (enhanced, enh_w, enh_h) =
-            self.upscale_runner
-                .run_rgb24(src, src_w, src_h, chunk_frames, self.args.per_batch)?;
-        self.upscale_seconds += started.elapsed().as_secs_f64();
-
-        let started = Instant::now();
-        let post = post::post_rgb24_frames(
+        let (post, upscale_seconds, post_seconds) = upscale_post(
+            self.args,
+            self.upscale_runner,
             src,
-            &enhanced,
-            chunk_frames as usize,
-            src_w as usize,
-            src_h as usize,
-            enh_w as usize,
-            enh_h as usize,
-            self.args.width as usize,
-            self.args.height as usize,
-            self.args.blend,
-            self.args.workers,
+            chunk_frames,
+            src_w,
+            src_h,
         )?;
-        self.post_seconds += started.elapsed().as_secs_f64();
+        self.upscale_seconds += upscale_seconds;
+        self.post_seconds += post_seconds;
 
         let started = Instant::now();
         let batch = if self.args.interp_batch > 0 {
@@ -802,7 +824,8 @@ fn report_json(
         output_bytes
     ));
     out.push_str(&format!(
-        "  \"config\": {{\"upscale_model\": {}, \"interp_model\": {}, \"per_batch\": {}, \"upscale_channels_last\": {}, \"interp_batch\": {}, \"chunk_frames\": {}, \"stream_decode\": {}, \"decode_threads\": {}, \"precision\": {}, \"blend\": {:.3}, \"crf\": {}, \"multiplier\": {}, \"fps_mode\": {}, \"audio\": {}}},\n",
+        "  \"config\": {{\"gpus\": {:?}, \"upscale_model\": {}, \"interp_model\": {}, \"per_batch\": {}, \"upscale_channels_last\": {}, \"interp_batch\": {}, \"chunk_frames\": {}, \"stream_decode\": {}, \"decode_threads\": {}, \"precision\": {}, \"blend\": {:.3}, {}, \"multiplier\": {}, \"fps_mode\": {}, \"audio\": {}}},\n",
+        args.gpus,
         json_string(&args.upscale_model),
         json_string(&args.interp_model),
         args.per_batch,
@@ -815,7 +838,7 @@ fn report_json(
             .unwrap_or_else(|| "null".to_string()),
         json_string(&args.precision),
         args.blend,
-        args.crf,
+        args.encoding.report_fields(),
         multiplier,
         json_string(&args.fps_mode),
         !args.no_audio
@@ -851,8 +874,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         interp_batch: 3,
         precision: "half".to_string(),
         blend: 0.5,
-        crf: 16,
-        gpu: 0,
+        encoding: encode::H264Encoder::X264 { crf: 16 },
+        gpus: vec![0],
         workers: default_workers(),
         decode_threads: Some(2),
         limit_frames: 0,
@@ -867,6 +890,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         json: None,
         label: String::new(),
     };
+    let mut crf = None;
+    let mut nvenc_cq = None;
     let mut i = 0;
     while i < argv.len() {
         let flag = &argv[i];
@@ -890,8 +915,9 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--interp-batch" => args.interp_batch = parse_i64(&next()?, flag)?.max(0),
             "--precision" => args.precision = next()?,
             "--blend" => args.blend = parse_f64(&next()?, flag)? as f32,
-            "--crf" => args.crf = parse_i64(&next()?, flag)?,
-            "--gpu" => args.gpu = parse_i64(&next()?, flag)?.max(0) as usize,
+            "--crf" => crf = Some(parse_i64(&next()?, flag)?),
+            "--nvenc-cq" => nvenc_cq = Some(encode::parse_nvenc_cq(&next()?)?),
+            "--gpu" => args.gpus = parse_gpu_list(&next()?)?,
             "--workers" => args.workers = parse_i64(&next()?, flag)?.max(1) as usize,
             "--decode-threads" => {
                 let threads = parse_i64(&next()?, flag)?.max(0) as usize;
@@ -931,7 +957,32 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     if args.fps_mode != "exact" && args.fps_mode != "round" {
         return Err("--fps-mode must be exact or round".into());
     }
+    args.encoding = match (crf, nvenc_cq) {
+        (Some(_), Some(_)) => return Err("choose either --crf or --nvenc-cq".into()),
+        (_, Some(cq)) => encode::H264Encoder::Nvenc {
+            cq,
+            gpu: args.gpus[0],
+        },
+        (crf, None) => encode::H264Encoder::X264 {
+            crf: crf.unwrap_or(16),
+        },
+    };
     Ok(args)
+}
+
+pub(crate) fn parse_gpu_list(value: &str) -> Result<Vec<usize>, String> {
+    let mut devices = Vec::new();
+    for token in value.split(',') {
+        let device = token
+            .trim()
+            .parse::<usize>()
+            .map_err(|_| format!("invalid GPU index in {value:?}"))?;
+        if devices.contains(&device) {
+            return Err(format!("duplicate GPU index {device}"));
+        }
+        devices.push(device);
+    }
+    Ok(devices)
 }
 
 fn parse_i64(value: &str, flag: &str) -> Result<i64, String> {
@@ -954,10 +1005,10 @@ fn default_workers() -> usize {
 
 fn print_usage() {
     println!(
-        "enhance-engine chain --input VIDEO --output OUT.mp4 --width W --height H \
+        "twixt chain --input VIDEO --output OUT.mp4 --width W --height H \
          --upscale-model WEIGHTS.pt --interp-model WEIGHTS.pt \
          [--target-fps 120] [--output-fps F] [--per-batch 1] [--upscale-channels-last] [--interp-batch 3] \
-         [--precision half] [--blend 0.5] [--crf 16] [--gpu 0] [--workers 8] \
+         [--precision half] [--blend 0.5] [--crf 16 | --nvenc-cq 1..51] [--gpu 0|0,1,...] [--workers 8] \
          [--decode-threads 2] \
          [--limit-frames N] [--chunk-frames N] [--fps-mode exact|round] [--warmup] \
          [--no-stream-decode] [--no-audio] [--audio-source FILE] \
