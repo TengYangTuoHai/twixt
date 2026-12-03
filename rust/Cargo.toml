@@ -17,7 +17,7 @@ server = ["upscale", "resize", "dep:axum", "dep:futures-util", "dep:serde", "dep
 
 [dependencies]
 tempfile = "3.19"
-tch = { version = "0.26.0", optional = true, default-features = false }
+tch = { version = "0.27.0", optional = true, default-features = false }
 fast_image_resize = { version = "6.2.0", optional = true }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
