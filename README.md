@@ -51,7 +51,7 @@ This repository ships no model weights. Running `upscale`, `interp`, `chain` or 
 - `real_esrgan_x2.pt`, exported by `bench/export_esrgan_weights.py`
 - `rife_v4.26.pt`, exported by `bench/export_rife_weights.py`
 
-Put both into `models/` at the project root (ignored by `.gitignore`); create it first with `mkdir -p models`. Docker deployments mount it read-only at `/models`, and `compose.yaml` sets `create_host_path: false`, so a missing directory makes startup fail. The weights come from upstream Real-ESRGAN and RIFE and keep their own licences.
+Put both into `models/` at the project root. The directory ships with a `models/README.md`, so a fresh clone already has it, and everything else inside is ignored by `.gitignore`. Docker deployments mount it read-only at `/models`, and `compose.yaml` sets `create_host_path: false`, so removing the directory makes startup fail. The weights come from upstream Real-ESRGAN and RIFE and keep their own licences.
 
 ## Quick start
 

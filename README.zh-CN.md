@@ -51,7 +51,7 @@ decode -> RealESRGAN x2 upscale -> fused resize/blend post
 - `real_esrgan_x2.pt`：由 `bench/export_esrgan_weights.py` 导出
 - `rife_v4.26.pt`：由 `bench/export_rife_weights.py` 导出
 
-把两份文件放进项目根目录的 `models/`（该目录已在 `.gitignore` 中忽略）。首次使用先建目录：`mkdir -p models`。Docker 部署时它会被只读挂载到容器的 `/models`，`compose.yaml` 设置了 `create_host_path: false`，目录不存在会直接启动失败。权重来自上游 Real-ESRGAN 与 RIFE，请遵循各自许可证。
+把两份文件放进项目根目录的 `models/`。该目录随仓库提供 `models/README.md`，克隆后即存在，目录内其余内容都被 `.gitignore` 忽略。Docker 部署时它会被只读挂载到容器的 `/models`，`compose.yaml` 设置了 `create_host_path: false`，目录被删掉会直接启动失败。权重来自上游 Real-ESRGAN 与 RIFE，请遵循各自许可证。
 
 ## 快速开始
 
