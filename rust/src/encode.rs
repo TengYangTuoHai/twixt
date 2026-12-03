@@ -148,10 +148,7 @@ pub fn encode_frames(
         label: String::new(),
     };
     let bytes = unsafe {
-        std::slice::from_raw_parts(
-            input.as_ptr() as *const u8,
-            input.len() * std::mem::size_of::<f32>(),
-        )
+        std::slice::from_raw_parts(input.as_ptr() as *const u8, std::mem::size_of_val(input))
     };
     encode_once(&args, bytes, frame_len, None).map(|_| ())
 }
@@ -169,7 +166,7 @@ pub fn encode_frames_indexed(
     ffmpeg: &str,
 ) -> Result<usize, String> {
     let frame_len = (width * height * 3) as usize;
-    if input.len() % frame_len != 0 {
+    if !input.len().is_multiple_of(frame_len) {
         return Err("indexed encode input is not a whole number of frames".to_string());
     }
     let input_frames = input.len() / frame_len;
@@ -191,10 +188,7 @@ pub fn encode_frames_indexed(
         label: String::new(),
     };
     let bytes = unsafe {
-        std::slice::from_raw_parts(
-            input.as_ptr() as *const u8,
-            input.len() * std::mem::size_of::<f32>(),
-        )
+        std::slice::from_raw_parts(input.as_ptr() as *const u8, std::mem::size_of_val(input))
     };
     encode_once(&args, bytes, frame_len, Some(indices))
 }
@@ -517,7 +511,7 @@ fn encode_once(
         let source_idx = indices.map(|items| items[i]).unwrap_or(i);
         let start = source_idx * frame_len * 4;
         let src = &input[start..start + frame_len * 4];
-        for (dst, px) in rgb.iter_mut().zip(src.chunks_exact(4)) {
+        for (dst, px) in rgb.iter_mut().zip(src.as_chunks::<4>().0) {
             let value = f32::from_le_bytes([px[0], px[1], px[2], px[3]]);
             *dst = (value * 255.0).clamp(0.0, 255.0) as u8;
         }
@@ -812,7 +806,9 @@ mod tests {
         assert_eq!(decoded.stdout.len(), 4 * 8 * 8);
         let brightness: Vec<u32> = decoded
             .stdout
-            .chunks_exact(8 * 8)
+            .as_chunks::<{ 8 * 8 }>()
+            .0
+            .iter()
             .map(|frame| frame.iter().map(|&pixel| u32::from(pixel)).sum())
             .collect();
         assert!(

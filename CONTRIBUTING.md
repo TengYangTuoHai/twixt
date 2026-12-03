@@ -41,11 +41,11 @@ cargo build --release --manifest-path rust/Cargo.toml --features server
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --all-targets
+cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 ```
 
-`cargo test` 中的编解码用例会调用系统 `ffmpeg`/`ffprobe`。涉及 GPU 的用例不在 CI 覆盖范围内，请在本地 GPU 机器上验证。
+`cargo test` 中的编解码用例会调用系统 `ffmpeg`/`ffprobe`。涉及 GPU 的 feature（`upscale`、`server`）无法在公网 runner 上构建，改由 `.github/workflows/gpu.yml` 在自托管 runner 上验证：该工作流手动触发，runner 需带 `gpu` 标签，注册方式见文件头注释。提交前仍应在本地 GPU 机器上跑一次完整链路。
 
 ## 提交信息
 

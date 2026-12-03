@@ -9,7 +9,7 @@
 ## 验证方式
 
 - [ ] `cargo fmt --all -- --check`（在 `rust/` 下）
-- [ ] `cargo clippy --all-targets`
+- [ ] `cargo clippy --all-targets -- -D warnings`
 - [ ] `cargo test --all-targets`
 - [ ] 涉及 GPU 链路时，在真实 GPU 机器上跑过 `chain` 或 `serve`
 

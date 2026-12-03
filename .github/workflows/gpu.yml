@@ -1,0 +1,56 @@
+name: GPU
+
+# 这个工作流跑在自托管 runner 上，用来覆盖 `upscale` / `server` 这些需要
+# libtorch 与 CUDA 的 feature —— 公网 runner 装不了这些依赖。
+#
+# 准备一台 GPU 主机并注册 runner：
+#   Settings -> Actions -> Runners -> New self-hosted runner
+#   ./config.sh --url https://github.com/${{ github.repository }} --token <registration-token>
+#   ./config.sh ... --labels gpu,linux,x64      # 标签里要有 gpu
+#   ./run.sh                                    # 或注册成系统服务
+#
+# 只支持手动触发：没有 runner 接单时，push 触发的任务会一直排队，
+# 把主分支卡住。需要时在 Actions 页面点 "Run workflow"。
+
+on:
+  workflow_dispatch:
+    inputs:
+      features:
+        description: "构建时启用的 cargo features"
+        required: false
+        default: "server"
+
+concurrency:
+  group: gpu-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # runner 上 libtorch 若不在 `python -c 'import torch'` 能探测到的位置，
+  # 取消注释并写上实际路径。
+  # LIBTORCH: /opt/libtorch
+
+jobs:
+  build-and-test:
+    name: build with CUDA features
+    runs-on: [self-hosted, linux, x64, gpu]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: toolchain
+        run: rustc --version && cargo --version
+
+      - name: build
+        working-directory: rust
+        run: cargo build --release --features "${{ inputs.features }}"
+
+      - name: test
+        working-directory: rust
+        run: cargo test --all-targets --features "resize upscale"
+
+      - name: version
+        run: rust/target/release/twixt --version
+
+      - name: ffmpeg
+        run: ffmpeg -version | head -1

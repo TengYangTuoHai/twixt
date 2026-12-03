@@ -1,3 +1,8 @@
+// `pipeline` 只在 `upscale` 和 `resize` 同时开启时编译，它调用的编解码辅助函数
+// 在默认 feature 下没有调用方。这里按 feature 放宽 `dead_code`，而不是把实现删掉：
+// 这些函数正是完整链路要用的代码。
+#![cfg_attr(not(all(feature = "upscale", feature = "resize")), allow(dead_code))]
+
 mod decode;
 mod encode;
 #[cfg(feature = "upscale")]
