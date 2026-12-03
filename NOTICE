@@ -1,0 +1,17 @@
+# 第三方组件
+
+本仓库源码以 MIT 许可证发布（见 `LICENSE`）。运行和分发时还会用到以下组件，它们各自保留原有许可证。
+
+| 组件 | 用途 | 许可证 |
+|---|---|---|
+| [libtorch / PyTorch](https://github.com/pytorch/pytorch) | `upscale`、`interp` 推理后端，动态链接 | BSD-3-Clause |
+| [CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit) | GPU 运行时与 NVML | NVIDIA CUDA EULA |
+| [FFmpeg](https://ffmpeg.org/) | 编解码子进程（`ffmpeg`/`ffprobe`） | LGPL-2.1+，构建时启用 GPL 组件则为 GPL |
+| [x264](https://www.videolan.org/developers/x264.html) | H.264 软件编码 | GPL-2.0 |
+| [fast_image_resize](https://github.com/Cykooz/fast_image_resize) | 缩放 | MIT / Apache-2.0 |
+| [axum](https://github.com/tokio-rs/axum) / [tokio](https://github.com/tokio-rs/tokio) | HTTP 服务 | MIT |
+
+注意：
+
+- `Dockerfile` 产出的镜像内含 Debian 的 `ffmpeg` 包，其中启用了 x264 等 GPL 组件。**分发镜像时需同时满足这些组件的许可证要求**，包括提供对应源码获取方式。这条约束作用于镜像，不改变本仓库源码的 MIT 许可。
+- 本仓库不包含任何模型权重。Real-ESRGAN、RIFE 及其导出权重由使用者自行获取，遵循各自的上游许可证。

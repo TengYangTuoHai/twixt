@@ -1,0 +1,41 @@
+name: 功能建议
+description: 提出新能力或改进方向
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 描述当前受限的场景，而不是直接给出方案。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+      description: 可以写清接口形态、参数或配置方式。
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及模块
+      multiple: true
+      options:
+        - decode
+        - upscale
+        - post（resize / blend）
+        - interp（RIFE）
+        - encode（x264 / NVENC）
+        - chain / 多卡调度
+        - HTTP 服务
+        - Docker 部署
+        - 基准工具
+  - type: checkboxes
+    id: contributes
+    attributes:
+      label: 参与意愿
+      options:
+        - label: 我愿意提交 PR 实现这个建议

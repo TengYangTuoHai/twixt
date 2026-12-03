@@ -1,0 +1,54 @@
+name: Bug 报告
+description: 报告可复现的错误或结果异常
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先搜索已有 issue。涉及安全问题时不要在这里公开细节，请按 SECURITY.md 私下报告。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 现象
+      description: 实际发生了什么，和你的预期差别在哪里。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 给出完整命令或 HTTP 请求，包含参数。能附最小素材更好。
+      placeholder: |
+        1. cargo build --release --features "resize upscale"
+        2. twixt chain --input in.mp4 --output out.mp4 --width 1920 --height 1080 ...
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与输出
+      description: 相关 stderr、`--json` 报告片段或服务端日志。注意去掉敏感信息。
+      render: shell
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU 与驱动
+      placeholder: RTX 4090 x2, driver 580.95
+  - type: input
+    id: versions
+    attributes:
+      label: 版本
+      description: "`twixt --version`、torch 版本、ffmpeg 版本、Rust 版本。"
+      placeholder: twixt 0.1.2, torch 2.13.0+cu130, ffmpeg 7.1, rustc 1.99.1
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行方式
+      options:
+        - 命令行 chain
+        - HTTP 服务（serve / Docker）
+        - 单阶段子命令
+        - 基准脚本 bench/
+    validations:
+      required: true

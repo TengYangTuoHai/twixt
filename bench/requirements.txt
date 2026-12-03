@@ -1,0 +1,5 @@
+# bench/ 下 Python 参考实现与对照脚本的依赖。
+# 仅为复现对照结果所需；运行 Rust 引擎本身不需要 Python。
+numpy>=1.26
+torch>=2.13.0
+safetensors>=0.4

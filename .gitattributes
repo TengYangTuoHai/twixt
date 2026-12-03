@@ -1,0 +1,22 @@
+* text=auto eol=lf
+
+*.rs    text diff=rust
+*.toml  text
+*.md    text
+*.yml   text
+*.yaml  text
+*.json  text
+*.sh    text eol=lf
+*.cpp   text
+*.h     text
+
+# 二进制素材
+*.mp4        binary
+*.pt         binary
+*.pth        binary
+*.onnx       binary
+*.safetensors binary
+*.f32        binary
+
+# 语言统计
+docs/** linguist-documentation

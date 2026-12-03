@@ -1,11 +1,22 @@
+# 构建产物
 rust/target/
 rust/target-static/
+
+# Python
 bench/__pycache__/
 bench/out/
-/data/uav/enhanced_4k60/*.json
 **/__pycache__/
 *.py[cod]
 
+# 本地素材与模型权重（体积大，不入库）
+/data/
+/models/
+models/
+.env
+.env.*
+!.env.example
+
+# 二进制与大文件
 *.f32
 *.mp4
 *.pt
@@ -14,6 +25,7 @@ bench/out/
 *.onnx
 *.log
 
+# 编辑器与系统
 .DS_Store
 .idea/
 .vscode/
