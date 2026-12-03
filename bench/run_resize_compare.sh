@@ -17,7 +17,7 @@ REPEAT=3
 WORKERS=8
 OUT=/tmp/vebench/out
 HOST_OUT=/tmp/resize-compare
-BIN=${RUST_BIN:-$ROOT/rust/target/release/enhance-engine}
+BIN=${RUST_BIN:-$ROOT/rust/target/release/twixt}
 DUMP=0
 
 while [[ $# -gt 0 ]]; do
@@ -49,8 +49,8 @@ docker exec "$CONT" mkdir -p "$OUT"
 docker cp "$HERE/resize_ref.py" "$CONT":/tmp/vebench/resize_ref.py >/dev/null
 docker cp "$HERE/compare_post.py" "$CONT":/tmp/vebench/compare_post.py >/dev/null
 docker cp "$HERE/compare_f32.py" "$CONT":/tmp/vebench/compare_f32.py >/dev/null
-docker cp "$BIN" "$CONT":/tmp/vebench/enhance-engine-post >/dev/null
-docker exec "$CONT" chmod +x /tmp/vebench/enhance-engine-post
+docker cp "$BIN" "$CONT":/tmp/vebench/twixt-post >/dev/null
+docker exec "$CONT" chmod +x /tmp/vebench/twixt-post
 
 PY_ARGS=(--input-f32 "$INPUT" --src-width "$SW" --src-height "$SH"
          --width "$W" --height "$H" --frames "$N" --repeat "$REPEAT"
@@ -66,7 +66,7 @@ fi
 echo "== python/pil"
 docker exec -w /opt/comfyui "$CONT" python /tmp/vebench/resize_ref.py "${PY_ARGS[@]}" >/dev/null
 echo "== rust"
-docker exec "$CONT" /tmp/vebench/enhance-engine-post "${RS_ARGS[@]}" >/dev/null
+docker exec "$CONT" /tmp/vebench/twixt-post "${RS_ARGS[@]}" >/dev/null
 
 mkdir -p "$HOST_OUT"
 docker cp "$CONT:$OUT/py_resize.json" "$HOST_OUT/py_resize.json" >/dev/null

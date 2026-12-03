@@ -97,7 +97,7 @@ LoadVideo ──▶   │ 1  decode   VideoFromFile.get_components()   PyAV → 
 脚本当前所在：
 
 - 本仓：`bench/`（`bench_enhance.py`、`run_graph.py`、`run_bench.sh`、`sweep_*.sh`）
-- GPU 主机：`~/dev/code/enhance-engine/bench/`（同一份，从本地 scp 过去）
+- GPU 主机：`~/dev/code/twixt/bench/`（同一份，从本地 scp 过去）
 - 容器内执行位置：`/tmp/vebench/`（`docker cp` 进去，不动实例文件）
 
 用法：
@@ -283,25 +283,25 @@ CPU 侧  ███████████████████████�
 
 ```sh
 # 0. 前置：能 ssh gpu，且 comfyui-1 在跑（不改它任何配置）
-scp -r bench gpu:~/dev/code/enhance-engine/
+scp -r bench gpu:~/dev/code/twixt/
 
 # 1. 冒烟（6 帧，480p）
-$HOME/dev/code/enhance-engine/bench/run_bench.sh comfyui-1 \
+$HOME/dev/code/twixt/bench/run_bench.sh comfyui-1 \
     --video /instance/input/bench_1s_lemon.mp4 --resolution 480p \
     --target-fps 48 --limit-frames 6
 
 # 2. 分辨率矩阵（每档两遍）
 for r in 720p 1080p 1440p 2160p; do
-  $HOME/dev/code/enhance-engine/bench/run_bench.sh comfyui-1 \
+  $HOME/dev/code/twixt/bench/run_bench.sh comfyui-1 \
       --video /instance/input/bench_1s_lemon.mp4 --resolution $r \
       --target-fps 120 --repeat 2 --json /tmp/vebench/out/r_$r.json
 done
 
 # 3. per_batch / 精度 / 补帧落点扫描
-bash $HOME/dev/code/enhance-engine/bench/sweep_matrix.sh
+bash $HOME/dev/code/twixt/bench/sweep_matrix.sh
 
 # 4. 真实图对照 + 逐帧 PSNR
-python3 $HOME/dev/code/enhance-engine/bench/run_graph.py \
+python3 $HOME/dev/code/twixt/bench/run_graph.py \
     --video bench_1s_lemon.mp4 --resolution 1080p --fps 120 \
     --out /tmp/graph.mp4
 ffmpeg -i graph.mp4 -i standalone.mp4 -lavfi "[0:v][1:v]psnr" -f null -

@@ -1,7 +1,7 @@
-name: enhance-engine
+name: twixt
 services:
   api:
-    image: enhance-engine:0.1.2
+    image: twixt:0.1.2
     build: .
     init: true
     restart: unless-stopped

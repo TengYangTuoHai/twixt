@@ -59,7 +59,7 @@ Python 的逐帧 tensor 运算和 `tobytes()`，但无法缩短编码器本身�
 ## 4. 复现
 
 ```sh
-RUST_BIN=/tmp/enhance-engine-full ./bench/run_encode_compare.sh comfyui-1 \
+RUST_BIN=/tmp/twixt-full ./bench/run_encode_compare.sh comfyui-1 \
   --input-f32 /tmp/vebench/out/py_interp.f32 \
   --width 1920 --height 1080 --frames 139 \
   --fps 120 --crf 16 --repeat 2
@@ -75,7 +75,7 @@ docker exec -e PYTHONPATH=/opt/comfyui -w /opt/comfyui comfyui-1 \
     --fps 120 --crf 16 --output /tmp/vebench/out/py_encode.mp4
 
 LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PATH \
-  /tmp/vebench/enhance-engine-full encode \
+  /tmp/vebench/twixt-full encode \
     --input-f32 /tmp/vebench/out/py_interp.f32 \
     --width 1920 --height 1080 --frames 139 \
     --fps 120 --crf 16 --output /tmp/vebench/out/rs_encode.mp4

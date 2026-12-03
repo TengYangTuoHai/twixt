@@ -79,14 +79,14 @@ python3 run_graph.py --video bench_1s_lemon.mp4 --resolution 1080p --fps 120 \
     --repeat 3 --workers 8 --dump
 
 # Rust RIFE（TorchScript 后端，1080p ×6）
-RUST_BIN=/tmp/enhance-engine-full ./run_interp_compare.sh comfyui-1 \
+RUST_BIN=/tmp/twixt-full ./run_interp_compare.sh comfyui-1 \
     --input-f32 /tmp/vebench/out/py_post.f32 \
     --width 1920 --height 1080 --frames 24 \
     --multiplier 6 --jit /tmp/vebench/out/rife_1080p.pt \
     --batch 3 --repeat 6 --warmup
 
 # H.264 encode（1080p 139 帧）
-RUST_BIN=/tmp/enhance-engine-full ./run_encode_compare.sh comfyui-1 \
+RUST_BIN=/tmp/twixt-full ./run_encode_compare.sh comfyui-1 \
     --input-f32 /tmp/vebench/out/py_interp.f32 \
     --width 1920 --height 1080 --frames 139 \
     --fps 120 --crf 16 --repeat 2

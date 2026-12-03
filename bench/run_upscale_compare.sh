@@ -21,7 +21,7 @@ REPEAT=3
 NVML=0
 OUT=/tmp/vebench/out
 HOST_OUT=/tmp/upscale-compare
-BIN=${RUST_BIN:-$ROOT/rust/target/release/enhance-engine}
+BIN=${RUST_BIN:-$ROOT/rust/target/release/twixt}
 DUMP=0
 CUDNN=0
 WARMUP=0
@@ -62,8 +62,8 @@ docker exec "$CONT" mkdir -p "$OUT"
 docker cp "$HERE/export_esrgan_weights.py" "$CONT":/tmp/vebench/export_esrgan_weights.py >/dev/null
 docker cp "$HERE/upscale_ref.py" "$CONT":/tmp/vebench/upscale_ref.py >/dev/null
 docker cp "$HERE/compare_f32.py" "$CONT":/tmp/vebench/compare_f32.py >/dev/null
-docker cp "$BIN" "$CONT":/tmp/vebench/enhance-engine-upscale >/dev/null
-docker exec "$CONT" chmod +x /tmp/vebench/enhance-engine-upscale
+docker cp "$BIN" "$CONT":/tmp/vebench/twixt-upscale >/dev/null
+docker exec "$CONT" chmod +x /tmp/vebench/twixt-upscale
 
 WEIGHTS=$OUT/real_esrgan_x2.pt
 echo "== export weights"
@@ -94,7 +94,7 @@ docker exec -w /opt/comfyui "$CONT" python /tmp/vebench/upscale_ref.py \
 
 echo "== rust/tch upscale"
 docker exec -e LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib \
-    "$CONT" /tmp/vebench/enhance-engine-upscale "${RS_ARGS[@]}" >/dev/null
+    "$CONT" /tmp/vebench/twixt-upscale "${RS_ARGS[@]}" >/dev/null
 
 mkdir -p "$HOST_OUT"
 docker cp "$CONT:$OUT/py_upscale.json" "$HOST_OUT/py_upscale.json" >/dev/null

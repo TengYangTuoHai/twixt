@@ -176,7 +176,7 @@ Rust native：
 
 ```sh
 LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PATH \
-  /tmp/vebench/enhance-engine-full interp \
+  /tmp/vebench/twixt-full interp \
     --input-f32 /tmp/vebench/out/py_post.f32 \
     --width 1920 --height 1080 --frames 24 \
     --multiplier 6 --model /tmp/vebench/out/rife_v4.26.pt \
@@ -188,7 +188,7 @@ Rust TorchScript（默认融合；小图严格回归加 `--no-jit-fuse`）：
 
 ```sh
 LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PATH \
-  /tmp/vebench/enhance-engine-full interp \
+  /tmp/vebench/twixt-full interp \
     --input-f32 /tmp/vebench/out/py_post.f32 \
     --width 1920 --height 1080 --frames 24 \
     --multiplier 6 --jit /tmp/vebench/out/rife_1080p.pt \
@@ -199,7 +199,7 @@ LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PAT
 一键对比脚本（JIT 模块路径需已在容器内）：
 
 ```sh
-RUST_BIN=/tmp/enhance-engine-full ./bench/run_interp_compare.sh comfyui-1 \
+RUST_BIN=/tmp/twixt-full ./bench/run_interp_compare.sh comfyui-1 \
   --input-f32 /tmp/vebench/out/py_post.f32 \
   --width 1920 --height 1080 --frames 24 --multiplier 6 \
   --jit /tmp/vebench/out/rife_1080p.pt \

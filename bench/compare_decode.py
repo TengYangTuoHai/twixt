@@ -3,7 +3,7 @@
 
 The Python JSON can come from bench_enhance.py (--stages decode) or from the
 equivalent decode_ref.py. The Rust JSON comes from
-`enhance-engine decode --json ...`.
+`twixt decode --json ...`.
 """
 
 import argparse

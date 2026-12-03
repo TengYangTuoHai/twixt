@@ -64,7 +64,7 @@ input [N,3,H,W] f16
 - 原版：`bench/upscale_ref.py`，逐行复刻 `bench_enhance.upscale()`：
   `frames.movedim(-1,-3).to(fp16)` → `per_batch` → `model(...)` →
   `sub.float().cpu()` → `torch.cat` → `permute/contiguous`。
-- Rust：`enhance-engine upscale --per-batch 1 --precision half`。
+- Rust：`twixt upscale --per-batch 1 --precision half`。
 - 模型加载在计时之外，与 `bench_enhance.py` 的“模型缓存跨 prompt”一致。
 - 计时：`torch.cuda.synchronize()` / `tch::Cuda::synchronize()` 前后墙钟。
 - 主机 RSS：每轮前写 `/proc/self/clear_refs`，结束后读 `VmHWM`。
@@ -167,12 +167,12 @@ docker exec -w /opt/comfyui comfyui-1 python /tmp/vebench/decode_ref.py \
     --dump-f32 /tmp/vebench/out/py.f32
 
 # 容器内对比
-cd ~/dev/code/enhance-engine/bench
+cd ~/dev/code/twixt/bench
 ./run_upscale_compare.sh comfyui-1 \
     --input-f32 /tmp/vebench/out/py.f32 \
     --width 1280 --height 720 --frames 24 \
     --per-batch 1 --repeat 3 --nvml-index 0 --dump \
-    --bin /tmp/enhance-engine-upscale
+    --bin /tmp/twixt-upscale
 ```
 
 ---

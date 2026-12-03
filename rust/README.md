@@ -1,4 +1,4 @@
-# enhance-engine (Rust)
+# twixt (Rust)
 
 视频增强推理引擎的 Rust 实现。当前已实现 **decode、upscale、resize/blend/post、
 RIFE interp、H.264 encode**；decode 把视频解成归一化的 `float32` RGB 帧
@@ -10,7 +10,7 @@ RIFE interp、H.264 encode**；decode 把视频解成归一化的 `float32` RGB 
 
 ```sh
 cargo build --release
-# 产物：rust/target/release/enhance-engine
+# 产物：rust/target/release/twixt
 ```
 
 静态构建（可在没有 Rust/较老 glibc 的机器上直接跑，只依赖 `ffmpeg`/`ffprobe`）：
@@ -19,25 +19,25 @@ cargo build --release
 RUSTFLAGS="-C target-feature=+crt-static" \
   CARGO_TARGET_DIR=rust/target-static \
   cargo build --release --target x86_64-unknown-linux-gnu
-# 产物：rust/target-static/x86_64-unknown-linux-gnu/release/enhance-engine
+# 产物：rust/target-static/x86_64-unknown-linux-gnu/release/twixt
 ```
 
 ## 用法
 
 ```sh
 # 物化全部 f32 帧，语义与原版 decode 相同（用于对照）
-./target/release/enhance-engine decode \
+./target/release/twixt decode \
     --input /instance/input/bench_1s_lemon.mp4 \
     --repeat 5 --workers 8 --threads 2 \
     --json /tmp/rs.json
 
 # 流式：逐帧转换后丢弃，内存 O(帧)，供下一阶段消费
-./target/release/enhance-engine decode \
+./target/release/twixt decode \
     --input /instance/input/bench_1s_lemon.mp4 \
     --mode stream --repeat 5 --workers 8 --threads 2
 
 # 导出一份 raw little-endian f32 BHWC，用于逐字节对比
-./target/release/enhance-engine decode \
+./target/release/twixt decode \
     --input /instance/input/bench_1s_lemon.mp4 \
     --dump-f32 /tmp/rs.f32 --hash
 ```
@@ -108,7 +108,7 @@ python bench/export_esrgan_weights.py --out /tmp/real_esrgan_x2.pt
 运行：
 
 ```sh
-./target/release/enhance-engine upscale \
+./target/release/twixt upscale \
     --input-f32 /tmp/input.f32 --width 1280 --height 720 --frames 24 \
     --model /tmp/real_esrgan_x2.pt \
     --per-batch 1 --precision half --nvml-index 0 --repeat 3
@@ -128,18 +128,18 @@ upscale 之后的两段 CPU 后处理也已在 Rust 中实现（`--features resi
 cargo build --release --features resize
 
 # 只做 Lanczos resize
-./target/release/enhance-engine resize \
+./target/release/twixt resize \
     --input-f32 /tmp/upscaled.f32 --src-width 2560 --src-height 1440 \
     --width 1920 --height 1080 --frames 24 --workers 8
 
 # resize original + blend
-./target/release/enhance-engine blend \
+./target/release/twixt blend \
     --original-f32 /tmp/original.f32 --enhanced-f32 /tmp/resized.f32 \
     --src-width 1280 --src-height 720 \
     --width 1920 --height 1080 --frames 24 --factor 0.5 --workers 8
 
 # 融合：original 与 upscaled enhanced 各自 resize 后直接 blend
-./target/release/enhance-engine post \
+./target/release/twixt post \
     --original-f32 /tmp/original.f32 --enhanced-f32 /tmp/upscaled.f32 \
     --src-width 1280 --src-height 720 \
     --enhanced-width 2560 --enhanced-height 1440 \
@@ -166,13 +166,13 @@ python bench/export_rife_script.py --height 1080 --width 1920 \
     --out /tmp/rife_1080p.pt
 
 # 纯 Rust 后端
-./target/release/enhance-engine interp \
+./target/release/twixt interp \
     --input-f32 /tmp/post.f32 --width 1920 --height 1080 --frames 24 \
     --multiplier 6 --model /tmp/rife.pt \
     --batch 3 --warmup --repeat 6 --json /tmp/native.json
 
 # TorchScript 后端（默认融合；小图严格回归加 --no-jit-fuse）
-./target/release/enhance-engine interp \
+./target/release/twixt interp \
     --input-f32 /tmp/post.f32 --width 1920 --height 1080 --frames 24 \
     --multiplier 6 --jit /tmp/rife_1080p.pt \
     --batch 3 --warmup --repeat 6 --json /tmp/jit.json
@@ -192,7 +192,7 @@ python bench/export_rife_script.py --height 1080 --width 1920 \
 运行时不需要 Python，默认构建即可使用：
 
 ```sh
-./target/release/enhance-engine encode \
+./target/release/twixt encode \
     --input-f32 /tmp/interp.f32 --width 1920 --height 1080 --frames 139 \
     --fps 120 --crf 16 --output /tmp/out.mp4 \
     --repeat 2 --json /tmp/encode.json
@@ -213,7 +213,7 @@ resample → encode，运行时不需要 Python。需要 `--features "upscale re
 
 ```sh
 LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib:$LD_LIBRARY_PATH \
-  ./target/release/enhance-engine chain \
+  ./target/release/twixt chain \
     --input /instance/input/bench_1s_lemon.mp4 \
     --output /tmp/out.mp4 --width 1920 --height 1080 --target-fps 120 \
     --upscale-model /tmp/real_esrgan_x2.pt \

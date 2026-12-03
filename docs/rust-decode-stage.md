@@ -61,7 +61,7 @@ FFmpeg auto 线程在 1 s / 720p 上反而更慢，子进程 RSS 也从约 216 M
 - **原版**：`bench/run_bench.sh comfyui-1 ... --stages decode`，即
   `bench_enhance.py` 的 `decode()`：PyAV 解码 → `to_ndarray("rgb24")` →
   `torch.float().div_(255)` → `torch.stack()`。
-- **Rust**：`enhance-engine decode`，同一容器、同一 FFmpeg 6.1.1。
+- **Rust**：`twixt decode`，同一容器、同一 FFmpeg 6.1.1。
 - **耗时**：整段 decode 的墙钟时间；不含 ffprobe、模型加载与 dump 写盘。
 - **RSS**：每个 run 前写 `/proc/self/clear_refs`，结束后读 `VmHWM`。
   Rust 另起 1 ms 采样线程读 FFmpeg 子进程的 `VmHWM`；表中 `total` 为
@@ -77,10 +77,10 @@ FFmpeg auto 线程在 1 s / 720p 上反而更慢，子进程 RSS 也从约 216 M
 cargo build --release --manifest-path rust/Cargo.toml
 
 # 同步到 GPU 宿主机（bench 脚本会用 docker cp 进容器）
-scp rust/target/release/enhance-engine gpu:~/dev/code/enhance-engine/rust-enhance-engine
+scp rust/target/release/twixt gpu:~/dev/code/twixt/rust-twixt
 
 # GPU 宿主机
-cd ~/dev/code/enhance-engine/bench
+cd ~/dev/code/twixt/bench
 ./run_decode_compare.sh comfyui-1 \
     --video /instance/input/s1_12fps.mp4 \
     --repeat 5 --workers 8 --threads 2 --dump
@@ -163,14 +163,14 @@ RUSTFLAGS="-C target-feature=+crt-static" \
   CARGO_TARGET_DIR=rust/target-static \
   cargo build --release --target x86_64-unknown-linux-gnu \
   --manifest-path rust/Cargo.toml
-# rust/target-static/x86_64-unknown-linux-gnu/release/enhance-engine
+# rust/target-static/x86_64-unknown-linux-gnu/release/twixt
 # static-pie, 约 1.8 MB
 ```
 
 在 GPU 宿主机直接执行（素材路径是容器 `/instance` 的 bind mount 源目录）：
 
 ```sh
-/tmp/enhance-engine-static decode \
+/tmp/twixt-static decode \
   --input /mnt/ai_generate/comfy/user1/input/bench_1s_lemon.mp4 \
   --repeat 5 --workers 8 --threads 2
 ```

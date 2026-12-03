@@ -20,7 +20,7 @@ REPEAT=2
 NVML=0
 OUT=/tmp/vebench/out
 HOST_OUT=/tmp/interp-compare
-BIN=${RUST_BIN:-$ROOT/rust/target/release/enhance-engine}
+BIN=${RUST_BIN:-$ROOT/rust/target/release/twixt}
 DUMP=0
 
 while [[ $# -gt 0 ]]; do
@@ -57,8 +57,8 @@ docker cp "$HERE/interp_ref.py" "$CONT":/tmp/vebench/interp_ref.py >/dev/null
 docker cp "$HERE/export_rife_weights.py" "$CONT":/tmp/vebench/export_rife_weights.py >/dev/null
 docker cp "$HERE/compare_interp.py" "$CONT":/tmp/vebench/compare_interp.py >/dev/null
 docker cp "$HERE/compare_f32.py" "$CONT":/tmp/vebench/compare_f32.py >/dev/null
-docker cp "$BIN" "$CONT":/tmp/vebench/enhance-engine-interp >/dev/null
-docker exec "$CONT" chmod +x /tmp/vebench/enhance-engine-interp
+docker cp "$BIN" "$CONT":/tmp/vebench/twixt-interp >/dev/null
+docker exec "$CONT" chmod +x /tmp/vebench/twixt-interp
 
 WEIGHTS=$OUT/rife_v4.26.pt
 echo "== export weights"
@@ -99,7 +99,7 @@ docker exec -e PYTHONPATH=/opt/comfyui -w /opt/comfyui "$CONT" \
     python /tmp/vebench/interp_ref.py "${PY_ARGS[@]}" >/dev/null
 echo "== rust RIFE"
 docker exec -e LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/torch/lib \
-    "$CONT" /tmp/vebench/enhance-engine-interp "${RS_ARGS[@]}" >/dev/null
+    "$CONT" /tmp/vebench/twixt-interp "${RS_ARGS[@]}" >/dev/null
 
 mkdir -p "$HOST_OUT"
 docker cp "$CONT:$OUT/py_interp.json" "$HOST_OUT/py_interp.json" >/dev/null

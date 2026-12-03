@@ -25,7 +25,7 @@
 ### 2.1 resize
 
 ```sh
-enhance-engine resize --input-f32 FILE \
+twixt resize --input-f32 FILE \
   --src-width 2560 --src-height 1440 \
   --width 1920 --height 1080 --frames 24 --workers 8
 ```
@@ -38,7 +38,7 @@ enhance-engine resize --input-f32 FILE \
 ### 2.2 blend
 
 ```sh
-enhance-engine blend --original-f32 original.f32 --enhanced-f32 enhanced.f32 \
+twixt blend --original-f32 original.f32 --enhanced-f32 enhanced.f32 \
   --src-width 1280 --src-height 720 \
   --width 1920 --height 1080 --frames 24 --factor 0.5
 ```
@@ -50,7 +50,7 @@ enhance-engine blend --original-f32 original.f32 --enhanced-f32 enhanced.f32 \
 ### 2.3 fused post
 
 ```sh
-enhance-engine post --original-f32 original.f32 --enhanced-f32 upscaled.f32 \
+twixt post --original-f32 original.f32 --enhanced-f32 upscaled.f32 \
   --src-width 1280 --src-height 720 \
   --enhanced-width 2560 --enhanced-height 1440 \
   --width 1920 --height 1080 --frames 24 --factor 0.5
@@ -70,7 +70,7 @@ enhance-engine post --original-f32 original.f32 --enhanced-f32 upscaled.f32 \
   （upstream upscale 输出 `upscale_720p.f32`），24 帧。
 - 原版：`bench/resize_ref.py` / `bench/blend_ref.py` / `bench/post_ref.py`，
   逐行复刻 `bench_enhance.lanczos_resize()` / `blend()`。
-- Rust：`enhance-engine resize|blend|post`，`--workers 8`。
+- Rust：`twixt resize|blend|post`，`--workers 8`。
 - 每档 3 轮，取中位数；RSS 用 `/proc/self/clear_refs` + `VmHWM`。
 - 数值：raw f32 dump 后用 `compare_f32.py` 计算 PSNR / max abs。
 

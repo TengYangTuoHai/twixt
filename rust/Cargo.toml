@@ -1,12 +1,12 @@
 [package]
-name = "enhance-engine"
+name = "twixt"
 version = "0.1.2"
 edition = "2021"
-description = "Rust inference engine for the video enhance pipeline"
+description = "Video enhancement chain in Rust: Real-ESRGAN upscale, RIFE frame interpolation, H.264 encode"
 build = "build.rs"
 
 [[bin]]
-name = "enhance-engine"
+name = "twixt"
 path = "src/main.rs"
 
 [features]

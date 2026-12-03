@@ -16,7 +16,7 @@ REPEAT=2
 OUT=/tmp/vebench/out
 HOST_OUT=/tmp/encode-compare
 AUDIO=""
-BIN=${RUST_BIN:-$ROOT/rust/target/release/enhance-engine}
+BIN=${RUST_BIN:-$ROOT/rust/target/release/twixt}
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -46,8 +46,8 @@ docker exec "$CONT" mkdir -p "$OUT"
 for f in encode_ref.py bench_enhance.py compare_encode.py; do
     docker cp "$HERE/$f" "$CONT":/tmp/vebench/$f >/dev/null
 done
-docker cp "$BIN" "$CONT":/tmp/vebench/enhance-engine-encode >/dev/null
-docker exec "$CONT" chmod +x /tmp/vebench/enhance-engine-encode
+docker cp "$BIN" "$CONT":/tmp/vebench/twixt-encode >/dev/null
+docker exec "$CONT" chmod +x /tmp/vebench/twixt-encode
 
 PY_ARGS=(--input-f32 "$INPUT" --width "$W" --height "$H" --frames "$N"
          --fps "$FPS" --crf "$CRF" --output "$OUT/py_encode.mp4"
@@ -64,7 +64,7 @@ echo "== python/torch encode"
 docker exec -e PYTHONPATH=/opt/comfyui -w /opt/comfyui "$CONT" \
     python /tmp/vebench/encode_ref.py "${PY_ARGS[@]}" >/dev/null
 echo "== rust encode"
-docker exec "$CONT" /tmp/vebench/enhance-engine-encode "${RS_ARGS[@]}" >/dev/null
+docker exec "$CONT" /tmp/vebench/twixt-encode "${RS_ARGS[@]}" >/dev/null
 
 mkdir -p "$HOST_OUT"
 for f in py_encode.json rs_encode.json py_encode.mp4 rs_encode.mp4; do
